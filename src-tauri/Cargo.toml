@@ -1,6 +1,6 @@
 [package]
 name = "ccli-downloader"
-version = "0.1.2"
+version = "0.2.0"
 description = "Batch chord-chart downloader for CCLI SongSelect"
 authors = ["Carl Eiserman"]
 edition = "2024"

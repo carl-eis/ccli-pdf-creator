@@ -416,7 +416,7 @@ dependencies = [
 
 [[package]]
 name = "ccli-downloader"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
