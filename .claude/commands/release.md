@@ -73,14 +73,16 @@ then in `src-tauri/`: `cargo fmt --check`, `cargo clippy --all-targets --locked 
 ## 5. Push, build and publish the GitHub release
 
 - `git push origin master`, then `git push origin vX.Y.Z`. The tag starts the release workflow,
-  which builds the Windows installers (`.exe` + `.msi`) and the universal macOS `.dmg` and
-  attaches them to a **draft** release named `CCLI Downloader vX.Y.Z`. Don't create the release
-  yourself with `gh release create`: the workflow does it, and two would clash.
+  which publishes a release named `CCLI Downloader vX.Y.Z` with generic notes straight away,
+  then builds the Windows installers (`.exe` + `.msi`) and the universal macOS `.dmg` and
+  attaches each to the release as it finishes. Don't create the release yourself with
+  `gh release create`: the workflow does it.
 - Watch the run: `gh run list --workflow release.yml --limit 1`, then `gh run watch <id>`. If a
-  job fails, stop and report the failing step; don't publish a release with missing installers.
-- Check the draft has all three installers: `gh release view vX.Y.Z --json assets,isDraft`.
-- Write the notes to a temp file, then publish:
-  `gh release edit vX.Y.Z --title "CCLI Downloader vX.Y.Z" --notes-file <file> --draft=false`.
+  job fails, stop and report the failing step: the release is already public but is missing
+  that installer, so ask the user whether to re-run the failed job or take the release down.
+- Check the release has all three installers: `gh release view vX.Y.Z --json assets`.
+- Write the notes to a temp file, then replace the generic ones:
+  `gh release edit vX.Y.Z --title "CCLI Downloader vX.Y.Z" --notes-file <file>`.
 - Notes: a one-line summary; `## Features` and/or `## Fixes` with bold-led bullets written for the
   worship team (not developers); `## Download`:
   - **Windows 10/11:** `CCLI.Downloader_X.Y.Z_x64-setup.exe` (or the `.msi`). Unsigned, so

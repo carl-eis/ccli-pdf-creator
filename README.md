@@ -188,8 +188,9 @@ src-tauri/src/
 
 Releases are built by the **Release** workflow
 (`.github/workflows/release.yml`) on GitHub's Windows and macOS runners. It
-puts the Windows `.exe` + `.msi` and the universal macOS `.dmg` on a **draft**
-GitHub Release, which you check and then publish. The builds are unsigned.
+publishes a GitHub Release for the tag straight away, and adds the Windows
+`.exe` + `.msi` and the universal macOS `.dmg` to it as each build finishes
+(10–15 minutes). The builds are unsigned.
 
 **The version lives in `package.json` only.** `tauri.conf.json` reads it from
 there, and `npm version` copies it into `Cargo.toml` and `Cargo.lock`
@@ -206,26 +207,25 @@ With Claude Code, on an up-to-date `master`:
 
 It reviews the changes since the last tag, picks and applies the version bump,
 runs the checks, commits `chore: release vX.Y.Z`, tags, pushes, waits for the
-workflow, writes the release notes and publishes the release
+workflow and writes the release notes
 (`.claude/commands/release.md`).
 
 By hand:
 
 1. On `master`, with CI green: `npm version patch` (or `minor`, or an exact
    `0.2.0`). This bumps every version file, commits and tags `v0.2.0`.
-2. `git push --follow-tags`. The tag starts the Release workflow.
-3. When it finishes, open the draft under **Releases**, edit the notes and
-   click **Publish release**.
+2. `git push --follow-tags`. The tag starts the Release workflow, which
+   publishes the release.
+3. Optionally, edit the release notes under **Releases**.
 
 ### From GitHub
 
 1. Bump the version in a pull request (`npm version patch --no-git-tag-version`,
    commit, open the PR) and merge it into `master`.
 2. Go to **Actions → Release → Run workflow**, choose `master`, tick **Create
-   a draft release**, and run it. It tags `master` as `v<version>` (and
-   refuses if that tag already exists), then builds.
-3. When it finishes, open the draft under **Releases**, edit the notes and
-   click **Publish release**.
+   a release**, and run it. It tags `master` as `v<version>` (and
+   refuses if that tag already exists), publishes the release, then builds.
+3. Optionally, edit the release notes under **Releases**.
 
 To try a build without releasing anything, run the workflow from any branch
 with the box unticked: the installers appear as artifacts on the run's page.

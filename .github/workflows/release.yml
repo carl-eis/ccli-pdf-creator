@@ -1,10 +1,11 @@
 name: Release
 
 # Builds the Windows and macOS installers. Three ways to run it:
-# - Push a tag `vX.Y.Z` (matching package.json): the installers go on a
-#   **draft** GitHub Release for that tag; review it and click Publish.
-# - "Run workflow" on master with "Create a draft release" ticked: the same,
-#   but the workflow tags `v<package.json version>` itself.
+# - Push a tag `vX.Y.Z` (matching package.json): a **published** GitHub
+#   Release is created for that tag straight away, and each build attaches its
+#   installers to it when it finishes. Edit the notes afterwards if you like.
+# - "Run workflow" on master with "Create a release" ticked: the same, but the
+#   workflow tags `v<package.json version>` itself.
 # - "Run workflow" without it: installers are uploaded as workflow artifacts
 #   only, to try the pipeline out. Releases aren't touched.
 on:
@@ -13,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: Create a draft release (tags v<package.json version>; run from master)
+        description: Create a release (tags v<package.json version>; run from master)
         type: boolean
         default: false
 
@@ -27,7 +28,7 @@ concurrency:
 jobs:
   # Manual release runs only: tag this commit `v<package.json version>`.
   # Tags pushed with GITHUB_TOKEN don't start workflows, so this doesn't
-  # trigger a second, tag-push run (nor does publishing the draft later).
+  # trigger a second, tag-push run.
   tag:
     name: Create tag
     if: github.event_name == 'workflow_dispatch' && inputs.release
@@ -51,10 +52,48 @@ jobs:
           git push origin "refs/tags/$tag"
           echo "Created $tag"
 
+  # Tag pushes and manual release runs: create the published release once,
+  # before the builds, so the two build jobs don't race to create it. Each
+  # build then uploads its installers to this release when it finishes.
+  release:
+    name: Create release
+    needs: tag
+    if: ${{ !failure() && !cancelled() && (github.ref_type == 'tag' || inputs.release) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          tag="v$version"
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "$tag" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match package.json version $version."
+            exit 1
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; the builds will add their installers to it."
+            exit 0
+          fi
+          cat > notes.md <<NOTES
+          Installers for the worship team. These builds are **not code-signed**,
+          so Windows and macOS will warn the first time you open them; the
+          [README](https://github.com/${GITHUB_REPOSITORY}#download-and-install)
+          walks through it.
+
+          - **Windows:** \`CCLI.Downloader_${version}_x64-setup.exe\` (recommended) or the \`.msi\`.
+          - **macOS (Apple Silicon and Intel):** \`CCLI.Downloader_${version}_universal.dmg\`.
+
+          The installers are added as each build finishes, so they may take a few minutes to appear.
+          NOTES
+          gh release create "$tag" --verify-tag --title "CCLI Downloader $tag" --notes-file notes.md
+
   build:
     name: Build (${{ matrix.name }})
-    needs: tag
-    # Runs when the tag job succeeded or was skipped (not a manual release).
+    needs: [tag, release]
+    # Runs when the earlier jobs succeeded or were skipped (a test run).
     if: ${{ !failure() && !cancelled() }}
     strategy:
       fail-fast: false
@@ -106,16 +145,10 @@ jobs:
           # A tag push uses its tag; a manual release run uses the tag the
           # `tag` job made; otherwise no release (empty tagName).
           tagName: ${{ (github.ref_type == 'tag' && github.ref_name) || (inputs.release && 'v__VERSION__') || '' }}
+          # The `release` job already created (and published) the release;
+          # tauri-action finds it by tag and uploads the installers to it.
           releaseName: CCLI Downloader v__VERSION__
-          releaseBody: |
-            Installers for the worship team. These builds are **not code-signed**,
-            so Windows and macOS will warn the first time you open them; the
-            [README](https://github.com/${{ github.repository }}#download-and-install)
-            walks through it.
-
-            - **Windows:** `CCLI.Downloader_*_x64-setup.exe` (recommended) or the `.msi`.
-            - **macOS (Apple Silicon and Intel):** `CCLI.Downloader_*_universal.dmg`.
-          releaseDraft: true
+          releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
 
