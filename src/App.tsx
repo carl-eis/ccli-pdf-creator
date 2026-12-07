@@ -502,6 +502,8 @@ function App() {
                 title: listTitle,
               }}
               onSave={saveFromPane}
+              onNew={newList}
+              newNeedsConfirm={dirty && rows.length > 0}
               locked={runShowing}
               runLabel={(i) =>
                 runShowing ? rowRunLabel(download.run, i) : null

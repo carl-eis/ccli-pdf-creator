@@ -692,6 +692,23 @@ describe("Saved set lists", () => {
     ).toBeInTheDocument();
   });
 
+  it("starts a new list from the setlist header, asking first", async () => {
+    await signedInApp();
+    const newButton = screen.getByRole("button", { name: "New" });
+    expect(newButton).toBeDisabled();
+    addSong("7188354");
+    await screen.findByRole("heading", { name: "No One" });
+    fireEvent.click(newButton);
+    expect(
+      screen.getByRole("button", { name: /Song 01: No One/ }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes?" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /Song 01/ })).toBeNull(),
+    );
+    expect(screen.getByRole("button", { name: "New" })).toBeDisabled();
+  });
+
   it("asks before replacing unsaved changes", async () => {
     overrides.list_setlists = () => [summaryRow];
     overrides.load_setlist = () => ({ ...summaryRow, items: [] });

@@ -43,6 +43,10 @@ interface Props {
   runLabel: (rowIndex: number) => RowRunLabel | null;
   save: SaveState;
   onSave: () => void;
+  /** Clear the set list to start another. */
+  onNew: () => void;
+  /** Starting a new list would lose unsaved changes: ask first. */
+  newNeedsConfirm: boolean;
 }
 
 /** The running order: compact rows, then the output settings entry. */
@@ -56,8 +60,20 @@ export function SetlistPane({
   runLabel,
   save,
   onSave,
+  onNew,
+  newNeedsConfirm,
 }: Props) {
   const [text, setText] = useState("");
+  const [confirmNew, setConfirmNew] = useState(false);
+
+  function startNew() {
+    if (newNeedsConfirm && !confirmNew) {
+      setConfirmNew(true);
+      return;
+    }
+    setConfirmNew(false);
+    onNew();
+  }
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, {
@@ -90,6 +106,19 @@ export function SetlistPane({
               : countLabel}
           </span>
         </div>
+        <button
+          className={`btn ${confirmNew ? "btn-primary" : "btn-secondary"} new-btn`}
+          disabled={locked || (rows.length === 0 && !save.existing)}
+          title={
+            confirmNew
+              ? "The set list has unsaved changes. Click again to discard them."
+              : "Start a new, empty set list"
+          }
+          onClick={startNew}
+          onBlur={() => setConfirmNew(false)}
+        >
+          {confirmNew ? "Discard changes?" : "New"}
+        </button>
         <button
           className={`btn ${save.saved ? "btn-secondary" : "btn-primary"} save-btn`}
           disabled={save.disabled || save.saved}

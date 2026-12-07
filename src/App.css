@@ -467,6 +467,7 @@ p {
   flex-direction: column;
   gap: 2px;
 }
+.pane-head .new-btn,
 .pane-head .save-btn {
   flex: none;
   font-size: 13px;
