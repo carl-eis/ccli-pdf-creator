@@ -2,7 +2,7 @@
 
 _Status: drafted 2026-12-07 after the requirements interview. Builds on `01-app-investigation.md` (goals, account-safety rules) and `02-songselect-endpoints.md` (API reference)._
 
-**Progress (2026-12-07):** Phase 0 ✅ done (macOS CI job not yet run, see below). Phase 1 ✅ done **on Windows**; the only open item is the macOS check (bridge IPC + login persistence on WKWebView). **Next:** Phase 2 (Rust core). See the progress log at the end of this document.
+**Progress (2026-12-07):** Phase 0 ✅ done (macOS CI job not yet run, see below). Phase 1 ✅ done **on Windows**; the only open item is the macOS check (bridge IPC + login persistence on WKWebView). Phase 2 ✅ done (exit verified live on Windows). **Next:** Phase 3 (UI). See the progress log at the end of this document.
 
 ---
 
@@ -130,17 +130,19 @@ _Status: met on Windows. The in-webview fetch approach works, so the reqwest fal
 - `src-tauri/src/spike.rs` + `src/spike/SpikePanel.tsx`: throwaway investigation commands and UI (profile, ping, details, PDF, search, key probe, bundle scan). Results are echoed to the dev log via `spike_log`; `CCLI_SPIKE_SELFTEST=1` runs Profile/Ping/Diagnose at startup. **Remove these once Phase 3's UI replaces them.**
 
 ### Phase 2 — Rust core
-- [ ] `api::` typed models (serde) for the envelope, profile, search items, song details and products. Map errors to `ApiError { SessionExpired, Challenged, NotAuthorized(product), RateLimited, NotFound, Network, Unexpected }`. `opaqueRedirect` → `SessionExpired`; a fast non-envelope `403` → `Challenged`/rejected (seen when `slug` is missing).
-- [ ] `throttle::` single-flight queue with jitter and backoff. Unit-test it with a fake clock.
-- [ ] `naming::`
+- [x] `api::` typed models (serde) for the envelope, profile, search items, song details and products. Map errors to `ApiError { SessionExpired, Challenged, NotAuthorized(product), RateLimited, NotFound, Network, Unexpected }` (plus `Cancelled`). `opaqueRedirect` → `SessionExpired`; a fast non-envelope `403` → `Challenged`/rejected (seen when `slug` is missing). _`api/mod.rs` (models + classification), `api/client.rs` (`SongSelect` trait + throttled `BridgeClient`, `resolve_number`), `api/chart.rs` (typed `ChartOptions` → `style`/`columns`/`css`). The profile model deliberately has no token field. HTML where JSON/PDF was expected → `Challenged`._
+- [x] `throttle::` single-flight queue with jitter and backoff. Unit-test it with a fake clock. _Permit-based: one permit at a time, random 2–5 s gap counted from when the previous request finished, doubling after pushback (cap 60 s), reset on success; 2 s floor can't be configured lower. `CancelToken` interrupts the wait. Tested with tokio's paused clock._
+- [x] `naming::`
   - Number padding: 2 digits (3 if more than 99 rows). Multi-key rows get `NN.k` (k from 1).
-  - Title sanitising for Windows and macOS (`<>:"/\|?*`, trailing dots and spaces, reserved names such as `CON`), with a length cap.
-  - Folder: `YYYY-MM-DD` + optional ` - <name>`. Next-Sunday default.
-  - Skip-existing check.
-- [ ] `batch::` builds the plan from resolved rows, checks `GetProfileDetails.signedIn` (not `Ping`, see `02` §10.2), then for each row calls details (authorization check, default key) and then the PDF for each key, emitting `ProgressEvent { item, status, message }`. It supports cancel and pause-on-challenge.
-- [ ] Unit tests: naming and sanitising, envelope parsing (fixtures from the captures, **redacted**), key normalisation, plan building.
+  - Title sanitising for Windows and macOS (`<>:"/\|?*`, trailing dots and spaces, reserved names such as `CON`), with a length cap (100 chars for titles, 80 for setlist names).
+  - Folder: `YYYY-MM-DD` + optional ` - <name>`. Next-Sunday default (strictly after today).
+  - Skip-existing check (a non-empty file at the path).
+- [x] `batch::` builds the plan from resolved rows, checks `GetProfileDetails.signedIn` (not `Ping`, see `02` §10.2), then for each row calls details (authorization check, default key) and then the PDF for each key, emitting `ProgressEvent { item, status, message }`. It supports cancel and pause-on-challenge. _Existing files are skipped before any request (all present → no network at all). Session/challenge/rate-limit stops the run after one profile re-check; network errors are retried once; other errors fail that item and the run continues. Files are written via `.part` + rename._
+- [x] Unit tests: naming and sanitising, envelope parsing (fixtures from the captures, **redacted**), key normalisation, plan building. _76 Rust tests. Fixtures in `src-tauri/src/api/fixtures/` (lyrics stripped)._
 
 **Exit:** `cargo test` is green, and a dev-only command downloads a hard-coded 3-song setlist into a dated folder.
+_Status: met on Windows. `CCLI_DEV_SAMPLE=1 npm run tauri dev` (or the spike panel button) wrote `01 - No One (D).pdf`, `02.1/02.2 - This Is Amazing Grace (G/A).pdf` and `03 - Amazing Grace (G).pdf` to `Downloads/ccli-dev/2026-12-13 - Dev sample/`, all valid PDFs. Commands for Phase 3 are in `commands.rs` (`session_state`, `search_songs`, `get_song`, `resolve_song_number`, `default_service_date`, `preview_plan`, `download_setlist`, `cancel_download`)._
+_Note: the Google Fonts `@import` URLs for the Serif/Monospace/Handwriting families are inferred from the family names in `02` §10.5; only the Open Sans one was captured._
 
 ### Phase 3 — UI: session, setlist, resolve, options
 - [ ] **Session bar:** logged-in state (org/person name if shown), "Log in" / "Log out", and an expired-session prompt.
@@ -203,3 +205,4 @@ Paste-a-list parser · save/load named setlists · Planning Center Services impo
 | 2026-12-07 | `8610126` | Phase 0: Tauri 2 + React 19 scaffold, ESLint/Prettier/Vitest, cargo fmt/clippy/test, CI (Windows ✅, macOS runner not acquired), `.gitattributes` for LF. npm chosen (pnpm shim broken locally). Branch stays `master`. |
 | 2026-12-07 | `975da6f` | Phase 1: SongSelect bridge (session webview + injected fetch helper + `bridge_reply` remote capability), spike commands and panel. Antiforgery source, login detection, key strings, chart styles and CSS builder found in SongSelect's frontend code. |
 | 2026-12-07 | `aaf40c8` | Phase 1 live results on Windows, signed in: PDF download, details, search, number→slug via search, login persists across restart. `slug` required on `GetSongDetails`. |
+| 2026-12-07 | _(this commit)_ | Phase 2: `api`, `throttle`, `naming`, `keys`, `batch`, `commands`; 76 Rust tests; dev 3-song sample downloaded live on Windows. |

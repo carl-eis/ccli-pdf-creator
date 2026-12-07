@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
 
 type Action = { label: string; run: () => Promise<unknown> };
@@ -76,6 +76,17 @@ export function SpikePanel() {
       {
         label: "Scan JS bundles",
         run: () => invoke("spike_scan_bundles", { patterns: split(patterns) }),
+      },
+    ],
+    [
+      {
+        label: "Phase 2: download 3-song sample",
+        run: () => {
+          const onEvent = new Channel<unknown>();
+          onEvent.onmessage = (e) =>
+            setOutput((o) => `${o}\n${JSON.stringify(e)}`);
+          return invoke("dev_download_sample", { onEvent });
+        },
       },
     ],
   ];

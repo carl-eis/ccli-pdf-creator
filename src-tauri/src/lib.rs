@@ -1,6 +1,12 @@
+mod api;
+mod batch;
 mod bridge;
+mod commands;
+mod keys;
+mod naming;
 mod session;
 mod spike;
+mod throttle;
 
 use tauri::Manager;
 
@@ -9,11 +15,17 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(bridge::Bridge::default())
+        .manage(throttle::Throttle::default())
+        .manage(commands::ActiveBatch::default())
         .setup(|app| {
             session::create(app.handle())?;
             #[cfg(debug_assertions)]
             if std::env::var_os("CCLI_SPIKE_SELFTEST").is_some() {
                 spike::self_test(app.handle().clone());
+            }
+            #[cfg(debug_assertions)]
+            if std::env::var_os("CCLI_DEV_SAMPLE").is_some() {
+                commands::dev_sample_selftest(app.handle().clone());
             }
             Ok(())
         })
@@ -36,6 +48,15 @@ pub fn run() {
             session::session_show,
             session::session_hide,
             session::session_status,
+            commands::session_state,
+            commands::search_songs,
+            commands::get_song,
+            commands::resolve_song_number,
+            commands::default_service_date,
+            commands::preview_plan,
+            commands::download_setlist,
+            commands::cancel_download,
+            commands::dev_download_sample,
             spike::spike_ping,
             spike::spike_log,
             spike::spike_profile,

@@ -1,0 +1,399 @@
+{
+  "payload": {
+    "numSongs": 10,
+    "numPerPage": 10,
+    "availableFilters": [
+      {
+        "id": "songcontent",
+        "title": "Song Content",
+        "searchable": true,
+        "filters": [
+          {
+            "id": "ChordSheet",
+            "title": "Chord Sheet",
+            "count": 222
+          },
+          {
+            "id": "LeadSheet",
+            "title": "Lead Sheet",
+            "count": 149
+          },
+          {
+            "id": "VocalSheet",
+            "title": "Vocal Sheet",
+            "count": 76
+          },
+          {
+            "id": "SoundSample",
+            "title": "Sound Sample",
+            "count": 389
+          }
+        ]
+      },
+      {
+        "id": "primarylanguage",
+        "title": "Primary Language",
+        "searchable": true,
+        "filters": [
+          {
+            "id": "en",
+            "title": "English",
+            "count": 1049
+          },
+          {
+            "id": "ko",
+            "title": "Korean",
+            "count": 2
+          },
+          {
+            "id": "nl",
+            "title": "Dutch",
+            "count": 1
+          },
+          {
+            "id": "pt",
+            "title": "Portuguese (Brazil)",
+            "count": 1
+          }
+        ]
+      },
+      {
+        "id": "themes",
+        "title": "Themes",
+        "searchable": true,
+        "filters": [
+          {
+            "id": "Grace",
+            "title": "Grace",
+            "count": 164
+          },
+          {
+            "id": "Praise",
+            "title": "Praise",
+            "count": 83
+          },
+          {
+            "id": "Love",
+            "title": "Love",
+            "count": 69
+          },
+          {
+            "id": "Salvation",
+            "title": "Salvation",
+            "count": 59
+          },
+          {
+            "id": "Adoration",
+            "title": "Adoration",
+            "count": 49
+          },
+          {
+            "id": "God's Love",
+            "title": "God's Love",
+            "count": 38
+          },
+          {
+            "id": "Worship",
+            "title": "Worship",
+            "count": 31
+          },
+          {
+            "id": "Mercy",
+            "title": "Mercy",
+            "count": 25
+          },
+          {
+            "id": "Joy",
+            "title": "Joy",
+            "count": 22
+          },
+          {
+            "id": "Freedom",
+            "title": "Freedom",
+            "count": 19
+          }
+        ]
+      },
+      {
+        "id": "keys",
+        "title": "Keys",
+        "searchable": true,
+        "filters": [
+          {
+            "id": "D",
+            "title": "D",
+            "count": 70
+          },
+          {
+            "id": "C",
+            "title": "C",
+            "count": 67
+          },
+          {
+            "id": "G",
+            "title": "G",
+            "count": 62
+          },
+          {
+            "id": "E",
+            "title": "E",
+            "count": 40
+          },
+          {
+            "id": "F",
+            "title": "F",
+            "count": 38
+          },
+          {
+            "id": "A",
+            "title": "A",
+            "count": 37
+          },
+          {
+            "id": "Bb",
+            "title": "Bb",
+            "count": 28
+          },
+          {
+            "id": "B",
+            "title": "B",
+            "count": 21
+          },
+          {
+            "id": "Eb",
+            "title": "Eb",
+            "count": 18
+          },
+          {
+            "id": "Ab",
+            "title": "Ab",
+            "count": 16
+          }
+        ]
+      }
+    ],
+    "selectedFilters": [],
+    "sortBy": "relevant",
+    "expandToAllSongs": false,
+    "page": 1,
+    "title": "1,053 Song Results for 'This is amazing Grace'",
+    "seo": null,
+    "subtitle": null,
+    "description": null,
+    "copyright": null,
+    "img": null,
+    "imgAlt": null,
+    "items": [
+      {
+        "title": "This Is Amazing Grace",
+        "songNumber": "6333821",
+        "slug": "this-is-amazing-grace",
+        "authors": ["Jeremy Riddle", "Josh Farro", "Phil Wickham"],
+        "rank": 18,
+        "productExists": {
+          "lyrics": true,
+          "chords": true,
+          "lead": true,
+          "vocal": true
+        },
+        "soundSample": {
+          "audioUrl": "https://ccli-media.ccli.com/soundsamples/6333821.mp3",
+          "imageUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/d9/4b/3c/d94b3c5c-c3dd-fff9-dedd-a9bf5618493b/886444217590.jpg/170x170bb.jpg"
+        },
+        "isLoopAvailable": true,
+        "loopTrackUrl": "https://loopcommunity.com/search?query=6333821&category=songs&sort=-best_selling"
+      },
+      {
+        "title": "Broken Vessels (Amazing Grace)",
+        "songNumber": "7019974",
+        "slug": "broken-vessels-amazing-grace",
+        "authors": ["Joel Houston", "Jonas Myrin"],
+        "rank": 360,
+        "productExists": {
+          "lyrics": true,
+          "chords": true,
+          "lead": true,
+          "vocal": true
+        },
+        "soundSample": {
+          "audioUrl": "https://ccli-media.ccli.com/soundsamples/7019974.mp3",
+          "imageUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/22/8b/30/228b30a2-f06e-dc2a-7dc8-a9e39bae945f/9320428352149.png/170x170bb.jpg"
+        },
+        "isLoopAvailable": true,
+        "loopTrackUrl": "https://loopcommunity.com/search?query=7019974&category=songs&sort=-best_selling"
+      },
+      {
+        "title": "Amazing Grace",
+        "songNumber": "22025",
+        "slug": "amazing-grace",
+        "authors": [
+          "Edwin Othello Excell",
+          "John Newton",
+          "John P. Rees",
+          "William W. Walker"
+        ],
+        "rank": 92,
+        "productExists": {
+          "lyrics": true,
+          "chords": true,
+          "lead": true,
+          "vocal": true
+        },
+        "soundSample": {
+          "audioUrl": "https://ccli-media.ccli.com/soundsamples/22025.mp3",
+          "imageUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music6/v4/9a/79/5b/9a795b0c-3c67-1e00-ca78-3e3a98a8aed2/00738597875557.jpg/170x170bb.jpg"
+        },
+        "isLoopAvailable": true,
+        "loopTrackUrl": "https://loopcommunity.com/search?query=22025&category=songs&sort=-best_selling"
+      },
+      {
+        "title": "This Is Amazing Grace",
+        "songNumber": "7131187",
+        "slug": "this-is-amazing-grace",
+        "authors": ["Michael Jackson"],
+        "rank": 33064,
+        "productExists": {
+          "lyrics": true,
+          "chords": false,
+          "lead": false,
+          "vocal": false
+        },
+        "soundSample": {
+          "audioUrl": null,
+          "imageUrl": null
+        },
+        "isLoopAvailable": false,
+        "loopTrackUrl": null
+      },
+      {
+        "title": "Worthy Is The Lamb",
+        "songNumber": "3217555",
+        "slug": "worthy-is-the-lamb",
+        "authors": ["Darlene Zschech"],
+        "rank": 47,
+        "productExists": {
+          "lyrics": true,
+          "chords": true,
+          "lead": true,
+          "vocal": true
+        },
+        "soundSample": {
+          "audioUrl": "https://ccli-media.ccli.com/soundsamples/3217555.mp3",
+          "imageUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/d0/a6/47/d0a64732-1e7a-abe1-b6a4-c9e08fa22ff2/0000768281956.png/170x170bb.jpg"
+        },
+        "isLoopAvailable": true,
+        "loopTrackUrl": "https://loopcommunity.com/search?query=3217555&category=songs&sort=-best_selling"
+      },
+      {
+        "title": "Grace Unmeasured",
+        "songNumber": "4662862",
+        "slug": "grace-unmeasured",
+        "authors": ["Bob Kauflin"],
+        "rank": 1222,
+        "productExists": {
+          "lyrics": true,
+          "chords": true,
+          "lead": true,
+          "vocal": true
+        },
+        "soundSample": {
+          "audioUrl": "https://ccli-media.ccli.com/soundsamples/4662862.mp3",
+          "imageUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/3f/b1/67/3fb167d3-9581-b417-befb-538d95d724c4/0636661001553.png/170x170bb.jpg"
+        },
+        "isLoopAvailable": false,
+        "loopTrackUrl": null
+      },
+      {
+        "title": "Hallelujah",
+        "songNumber": "3091812",
+        "slug": "hallelujah",
+        "authors": ["Brenton Brown", "Brian Doerksen"],
+        "rank": 306,
+        "productExists": {
+          "lyrics": true,
+          "chords": true,
+          "lead": true,
+          "vocal": true
+        },
+        "soundSample": {
+          "audioUrl": "https://ccli-media.ccli.com/soundsamples/3091812.mp3",
+          "imageUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music6/v4/ee/7c/e4/ee7ce4c6-8f16-9c27-269a-008131633e92/00094638268550.jpg/170x170bb.jpg"
+        },
+        "isLoopAvailable": true,
+        "loopTrackUrl": "https://loopcommunity.com/search?query=3091812&category=songs&sort=-best_selling"
+      },
+      {
+        "title": "Amazing Grace (I Will Trust)",
+        "songNumber": "7075333",
+        "slug": "amazing-grace-i-will-trust",
+        "authors": [
+          "Aaron Boyd",
+          "John Newton",
+          "John P. Rees",
+          "Nathan Jess",
+          "Unknown"
+        ],
+        "rank": 999999,
+        "productExists": {
+          "lyrics": true,
+          "chords": false,
+          "lead": false,
+          "vocal": false
+        },
+        "soundSample": {
+          "audioUrl": null,
+          "imageUrl": null
+        },
+        "isLoopAvailable": false,
+        "loopTrackUrl": null
+      },
+      {
+        "title": "It's Amazing",
+        "songNumber": "5744198",
+        "slug": "its-amazing",
+        "authors": ["Ashley E. Welborn"],
+        "rank": 28504,
+        "productExists": {
+          "lyrics": true,
+          "chords": false,
+          "lead": false,
+          "vocal": false
+        },
+        "soundSample": {
+          "audioUrl": null,
+          "imageUrl": null
+        },
+        "isLoopAvailable": false,
+        "loopTrackUrl": null
+      },
+      {
+        "title": "When Grace Became Amazing To Me",
+        "songNumber": "5962293",
+        "slug": "when-grace-became-amazing-to-me",
+        "authors": ["Rodney Griffin", "Shelly Brown"],
+        "rank": 999999,
+        "productExists": {
+          "lyrics": true,
+          "chords": false,
+          "lead": false,
+          "vocal": false
+        },
+        "soundSample": {
+          "audioUrl": null,
+          "imageUrl": null
+        },
+        "isLoopAvailable": false,
+        "loopTrackUrl": null
+      }
+    ],
+    "numResults": 1053,
+    "showRanking": false,
+    "list": null,
+    "rankPublishDisplayDate": null
+  },
+  "isSuccess": true,
+  "publicStatusMessages": [],
+  "publicStatusMessage": "",
+  "internalStatusCode": null,
+  "internalStatusMessage": null
+}

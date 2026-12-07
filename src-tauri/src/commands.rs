@@ -1,0 +1,270 @@
+//! Commands the main window calls. Thin wrappers over `api`, `batch` and
+//! `naming`; every SongSelect request goes through the throttled bridge.
+
+use std::sync::Mutex;
+
+use serde::Serialize;
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Runtime, State};
+
+use crate::api::ApiError;
+use crate::api::chart::ChartOptions;
+use crate::api::client::{self, BridgeClient, SongSelect};
+use crate::api::{SearchPage, SongDetails};
+use crate::batch::{self, OutputSpec, ProgressEvent, SetlistRow, Summary};
+use crate::keys;
+use crate::naming;
+use crate::throttle::CancelToken;
+
+/// The batch currently running, if any (only one at a time).
+#[derive(Default)]
+pub struct ActiveBatch(Mutex<Option<CancelToken>>);
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionInfo {
+    pub signed_in: bool,
+    pub subscription_level: Option<String>,
+    pub person_name: Option<String>,
+    pub org_name: Option<String>,
+}
+
+#[tauri::command]
+pub async fn session_state<R: Runtime>(app: AppHandle<R>) -> Result<SessionInfo, ApiError> {
+    let p = BridgeClient::new(app).profile().await?;
+    Ok(SessionInfo {
+        signed_in: p.signed_in,
+        person_name: p.person_name(),
+        org_name: p.org_name(),
+        subscription_level: p.subscription_level,
+    })
+}
+
+#[tauri::command]
+pub async fn search_songs<R: Runtime>(
+    app: AppHandle<R>,
+    query: String,
+    page: Option<u32>,
+) -> Result<SearchPage, ApiError> {
+    let query = query.trim();
+    if query.is_empty() {
+        return Ok(SearchPage::default());
+    }
+    BridgeClient::new(app)
+        .search(query, page.unwrap_or(1))
+        .await
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SongView {
+    pub title: String,
+    pub slug: String,
+    pub song_number: String,
+    pub authors: Vec<String>,
+    pub default_key: &'static str,
+    pub key_options: &'static [&'static str],
+    /// Set when chord charts can't be downloaded for this song.
+    pub chords_problem: Option<ApiError>,
+}
+
+impl SongView {
+    fn new(d: SongDetails, song_number: &str, slug: &str) -> Self {
+        let default_key = keys::default_key(&d.default_key);
+        Self {
+            chords_problem: d.chords_problem(),
+            title: d.title,
+            slug: if d.slug.is_empty() {
+                slug.into()
+            } else {
+                d.slug
+            },
+            song_number: if d.ccli_song_number.is_empty() {
+                song_number.into()
+            } else {
+                d.ccli_song_number
+            },
+            authors: d.authors.into_iter().map(|a| a.label).collect(),
+            default_key,
+            key_options: keys::keys_for(Some(default_key)),
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn get_song<R: Runtime>(
+    app: AppHandle<R>,
+    song_number: String,
+    slug: String,
+) -> Result<SongView, ApiError> {
+    let d = BridgeClient::new(app)
+        .song_details(&song_number, &slug)
+        .await?;
+    Ok(SongView::new(d, &song_number, &slug))
+}
+
+/// Resolve a CCLI number: search for it (for the slug), then get details.
+#[tauri::command]
+pub async fn resolve_song_number<R: Runtime>(
+    app: AppHandle<R>,
+    song_number: String,
+) -> Result<SongView, ApiError> {
+    let c = BridgeClient::new(app);
+    let item = client::resolve_number(&c, &song_number).await?;
+    let d = c.song_details(&item.song_number, &item.slug).await?;
+    Ok(SongView::new(d, &item.song_number, &item.slug))
+}
+
+#[tauri::command]
+pub fn default_service_date() -> String {
+    naming::next_sunday(chrono::Local::now().date_naive())
+        .format("%Y-%m-%d")
+        .to_string()
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlannedFile {
+    pub index: usize,
+    pub row: usize,
+    pub key: String,
+    pub file_name: String,
+    pub exists: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanPreview {
+    pub dir: String,
+    pub files: Vec<PlannedFile>,
+}
+
+#[tauri::command]
+pub fn preview_plan(
+    rows: Vec<SetlistRow>,
+    output: OutputSpec,
+    defaults: ChartOptions,
+) -> Result<PlanPreview, batch::PlanError> {
+    let plan = batch::build_plan(&rows, &output, &defaults)?;
+    Ok(PlanPreview {
+        dir: plan.dir.display().to_string(),
+        files: plan
+            .jobs
+            .iter()
+            .map(|j| PlannedFile {
+                index: j.index,
+                row: j.row,
+                key: j.key.clone(),
+                exists: naming::already_downloaded(&plan.path_of(j)),
+                file_name: j.file_name.clone(),
+            })
+            .collect(),
+    })
+}
+
+#[tauri::command]
+pub async fn download_setlist<R: Runtime>(
+    app: AppHandle<R>,
+    active: State<'_, ActiveBatch>,
+    rows: Vec<SetlistRow>,
+    output: OutputSpec,
+    defaults: ChartOptions,
+    on_event: Channel<ProgressEvent>,
+) -> Result<Summary, String> {
+    let plan = batch::build_plan(&rows, &output, &defaults).map_err(|e| e.to_string())?;
+    let token = {
+        let mut slot = active.0.lock().unwrap_or_else(|e| e.into_inner());
+        if slot.is_some() {
+            return Err("a download is already running".into());
+        }
+        let t = CancelToken::default();
+        *slot = Some(t.clone());
+        t
+    };
+    let client = BridgeClient::with_cancel(app, token.clone());
+    let summary = batch::run(&client, &plan, &token, |e| {
+        let _ = on_event.send(e);
+    })
+    .await;
+    *active.0.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    Ok(summary)
+}
+
+#[tauri::command]
+pub fn cancel_download(active: State<'_, ActiveBatch>) {
+    if let Some(t) = active.0.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        t.cancel();
+    }
+}
+
+/// Dev-only sample: a hard-coded 3-song setlist into `Downloads/ccli-dev`.
+fn dev_sample<R: Runtime>(app: &AppHandle<R>) -> Result<(Vec<SetlistRow>, OutputSpec), String> {
+    use tauri::Manager;
+    let base = app
+        .path()
+        .download_dir()
+        .map_err(|e| e.to_string())?
+        .join("ccli-dev");
+    let row = |n: &str, slug: &str, title: &str, keys: &[&str]| SetlistRow {
+        song_number: n.into(),
+        slug: slug.into(),
+        title: title.into(),
+        keys: keys.iter().map(|k| (*k).to_owned()).collect(),
+        options: None,
+    };
+    let rows = vec![
+        row("7188354", "no-one", "No One", &["D"]),
+        row(
+            "6333821",
+            "this-is-amazing-grace",
+            "This Is Amazing Grace",
+            &["G", "A"],
+        ),
+        row("22025", "amazing-grace", "Amazing Grace", &["G"]),
+    ];
+    let output = OutputSpec {
+        base_dir: base.display().to_string(),
+        date: default_service_date(),
+        setlist_name: Some("Dev sample".into()),
+    };
+    Ok((rows, output))
+}
+
+/// Dev-only: download the sample setlist with progress events.
+#[tauri::command]
+pub async fn dev_download_sample<R: Runtime>(
+    app: AppHandle<R>,
+    active: State<'_, ActiveBatch>,
+    on_event: Channel<ProgressEvent>,
+) -> Result<Summary, String> {
+    if !cfg!(debug_assertions) {
+        return Err("only available in development builds".into());
+    }
+    let (rows, output) = dev_sample(&app)?;
+    download_setlist(app, active, rows, output, ChartOptions::default(), on_event).await
+}
+
+/// Dev-only: with `CCLI_DEV_SAMPLE=1`, download the sample setlist once the
+/// session page has loaded and print progress to stderr.
+#[cfg(debug_assertions)]
+pub fn dev_sample_selftest<R: Runtime>(app: AppHandle<R>) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+        let result = async {
+            let (rows, output) = dev_sample(&app)?;
+            let plan = batch::build_plan(&rows, &output, &ChartOptions::default())
+                .map_err(|e| e.to_string())?;
+            let client = BridgeClient::new(app.clone());
+            let summary = batch::run(&client, &plan, &CancelToken::default(), |e| {
+                eprintln!(
+                    "[dev-sample] {}",
+                    serde_json::to_string(&e).unwrap_or_default()
+                );
+            })
+            .await;
+            Ok::<_, String>(summary)
+        }
+        .await;
+        eprintln!("[dev-sample] result: {result:?}");
+    });
+}
