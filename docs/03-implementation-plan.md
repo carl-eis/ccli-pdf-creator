@@ -2,7 +2,7 @@
 
 _Status: drafted 2026-12-07 after the requirements interview. Builds on `01-app-investigation.md` (goals, account-safety rules) and `02-songselect-endpoints.md` (API reference)._
 
-**Progress (2026-12-07):** Phase 0 ✅ done (macOS CI job not yet run, see below). Phase 1 ✅ done **on Windows**; the only open item is the macOS check (bridge IPC + login persistence on WKWebView). Phase 2 ✅ done (exit verified live on Windows). Phase 3 ✅ built (automated tests + live startup check on Windows; the interactive exit walkthrough is still to do by hand). **Next:** Phase 4 (batch run UI). See the progress log at the end of this document.
+**Progress (2026-12-07):** Phase 0 ✅ done (macOS CI job not yet run, see below). Phase 1 ✅ done **on Windows**; the only open item is the macOS check (bridge IPC + login persistence on WKWebView). Phase 2 ✅ done (exit verified live on Windows). Phase 3 ✅ built (automated tests + live startup check on Windows; the interactive exit walkthrough is still to do by hand). Phase 4 ✅ built (automated tests; the manual QA pass with a real setlist is still to do by hand on Windows and macOS). **Next:** Phase 4 manual QA, then Phase 5 (packaging). See the progress log at the end of this document.
 
 ---
 
@@ -161,11 +161,11 @@ Also in this phase:
 _Status: built and covered by component/unit tests (13 frontend, 75 Rust). Live on Windows: the app starts and the session bar's login check goes through the bridge (one `GetProfileDetails` call). **Still to do by hand:** the full walkthrough (log in/out, 5 rows mixing names and numbers, several keys, per-song options, folder/date/name preview) on Windows and macOS._
 
 ### Phase 4 — Batch run, progress, recovery
-- [ ] "Download all" button, enabled only when every row is resolved and has at least one key.
-- [ ] Progress view fed by a `Channel`: per-item state (queued, downloading, done, skipped, failed) with an overall bar.
-- [ ] Cancel. Automatic pause on challenge or expired session, with "log in and continue".
-- [ ] Summary: counts, failed items with reasons, **"Retry failed"** (skip-existing makes this safe), and "Open folder".
-- [ ] Warn up front when `products.chords.authorized` is false or `exceededMaxUniqueSongCount` is true.
+- [x] "Download all" button, enabled only when every row is resolved and has at least one key. _Also needs a folder, a valid plan and a signed-in session; the reason is shown next to the button. Notes when every file already exists (nothing will be requested)._
+- [x] Progress view fed by a `Channel`: per-item state (queued, downloading, done, skipped, failed) with an overall bar. _The `started` event now carries the file names, so every item is labelled from Rust's own plan. The setlist, chart options and output fields are locked while a run is going._
+- [x] Cancel. Automatic pause on challenge or expired session, with "log in and continue". _Pause = the batch stops (Phase 2) and the panel explains why. Expired session → the session bar switches to the expired prompt and the panel offers "Log in", then "Continue". Challenge/rate limit → "wait a few minutes", then a manual "Continue". Nothing retries automatically._
+- [x] Summary: counts, failed items with reasons, **"Retry failed"** (skip-existing makes this safe), and "Open folder". _"Continue" and "Retry failed" re-run the same setlist snapshot. "Open folder" calls `open_output_folder`, which only opens the last run's folder (no path comes from the UI)._
+- [x] Warn up front when `products.chords.authorized` is false or `exceededMaxUniqueSongCount` is true. _Listed above the Download button from each row's resolve-time `chordsProblem`; the batch still re-checks details and fails just those items._
 - [ ] Manual QA pass on Windows and macOS with a real setlist.
 
 **Exit:** a real Sunday setlist downloads end to end on both OSes, and the failure paths have been checked: kill the session mid-run, use a bad CCLI number, and pick an unauthorized product.
@@ -211,4 +211,5 @@ Paste-a-list parser · save/load named setlists · Planning Center Services impo
 | 2026-12-07 | `975da6f` | Phase 1: SongSelect bridge (session webview + injected fetch helper + `bridge_reply` remote capability), spike commands and panel. Antiforgery source, login detection, key strings, chart styles and CSS builder found in SongSelect's frontend code. |
 | 2026-12-07 | `aaf40c8` | Phase 1 live results on Windows, signed in: PDF download, details, search, number→slug via search, login persists across restart. `slug` required on `GetSongDetails`. |
 | 2026-12-07 | `8359762` | Phase 2: `api`, `throttle`, `naming`, `keys`, `batch`, `commands`; 76 Rust tests; dev 3-song sample downloaded live on Windows. |
-| 2026-12-07 | _(this commit)_ | Phase 3: session bar, setlist editor with drag-reorder, song picker, key picker, chart options (global + per song), output panel with live file-name preview, persisted settings; bridge readiness gate; spike removed. |
+| 2026-12-07 | `e1db030` | Phase 3: session bar, setlist editor with drag-reorder, song picker, key picker, chart options (global + per song), output panel with live file-name preview, persisted settings; bridge readiness gate; spike removed. |
+| 2026-12-07 | _(this commit)_ | Phase 4: Download all, progress panel (per-item status, overall bar, cancel), pause/continue on expired session or pushback, summary with Retry failed and Open folder, up-front chord-chart warnings; `started` event carries file names; `open_output_folder` command. 75 Rust + 26 frontend tests. |

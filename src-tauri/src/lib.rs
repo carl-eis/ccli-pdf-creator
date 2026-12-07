@@ -18,6 +18,7 @@ pub fn run() {
         .manage(bridge::Bridge::default())
         .manage(throttle::Throttle::default())
         .manage(commands::ActiveBatch::default())
+        .manage(commands::LastOutput::default())
         .setup(|app| {
             session::create(app.handle())?;
             #[cfg(debug_assertions)]
@@ -55,6 +56,7 @@ pub fn run() {
             commands::preview_plan,
             commands::download_setlist,
             commands::cancel_download,
+            commands::open_output_folder,
             commands::dev_download_sample,
         ])
         .run(tauri::generate_context!())

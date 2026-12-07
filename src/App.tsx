@@ -11,6 +11,7 @@ import {
 } from "./api";
 import { ChartOptionsForm } from "./components/ChartOptionsForm";
 import { OutputPanel } from "./components/OutputPanel";
+import { RunPanel } from "./components/RunPanel";
 import { SessionBar } from "./components/SessionBar";
 import { SetlistEditor } from "./components/SetlistEditor";
 import { SongPicker } from "./components/SongPicker";
@@ -22,7 +23,9 @@ import {
   toDto,
   type Row,
 } from "./setlist";
+import { chordWarnings, type RunState } from "./run";
 import { loadSettings, saveSetting } from "./settings";
+import { useDownload } from "./useDownload";
 import { useSession } from "./useSession";
 
 function App() {
@@ -37,6 +40,8 @@ function App() {
   const [setlistName, setSetlistName] = useState("");
   const [preview, setPreview] = useState<PlanPreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  // Bumped after a run so the preview re-checks which files now exist.
+  const [previewTick, setPreviewTick] = useState(0);
 
   useEffect(() => {
     void loadSettings().then((s) => {
@@ -56,6 +61,16 @@ function App() {
     },
     [markExpired],
   );
+
+  const onRunFinished = useCallback(
+    (run: RunState) => {
+      if (run.paused?.kind === "sessionExpired") markExpired();
+      setPreviewTick((t) => t + 1);
+    },
+    [markExpired],
+  );
+  const download = useDownload(onRunFinished);
+  const locked = download.running;
 
   async function resolve(row: Row) {
     const number = ccliNumber(row.input);
@@ -127,10 +142,32 @@ function App() {
       stale = true;
       clearTimeout(t);
     };
-  }, [blocker, rows, folder, date, setlistName, defaults]);
+  }, [blocker, rows, folder, date, setlistName, defaults, previewTick]);
 
   const signedIn = session.state.status === "signedIn";
   const busy = rows.some((r) => r.busy);
+  const warnings = chordWarnings(rows);
+  const downloadBlocker = locked
+    ? null
+    : !signedIn
+      ? "Log in to SongSelect to download."
+      : (blocker ?? (preview ? null : previewError));
+  const allThere =
+    preview !== null &&
+    preview.files.length > 0 &&
+    preview.files.every((f) => f.exists);
+
+  function downloadAll() {
+    void download.start({
+      rows: rows.map(toDto),
+      output: {
+        baseDir: folder,
+        date,
+        setlistName: setlistName.trim() || null,
+      },
+      defaults,
+    });
+  }
 
   return (
     <main className="container">
@@ -157,31 +194,80 @@ function App() {
         dispatch={dispatch}
         defaults={defaults}
         onResolve={(r) => void resolve(r)}
-        disabled={false}
+        disabled={locked}
       />
 
-      <section className="defaults" aria-label="Chart options">
-        <h2>Chart options</h2>
-        <p className="muted">
-          Used for every song unless a song has its own options (⚙).
-        </p>
-        <ChartOptionsForm
-          idPrefix="defaults"
-          value={defaults}
-          onChange={changeDefaults}
+      <fieldset className="plain" disabled={locked}>
+        <section className="defaults" aria-label="Chart options">
+          <h2>Chart options</h2>
+          <p className="muted">
+            Used for every song unless a song has its own options (⚙).
+          </p>
+          <ChartOptionsForm
+            idPrefix="defaults"
+            value={defaults}
+            onChange={changeDefaults}
+          />
+        </section>
+
+        <OutputPanel
+          folder={folder}
+          date={date}
+          setlistName={setlistName}
+          onFolder={changeFolder}
+          onDate={setDate}
+          onSetlistName={setSetlistName}
+          preview={blocker ? null : preview}
+          previewProblem={blocker ?? previewError}
         />
+      </fieldset>
+
+      <section className="download" aria-label="Download">
+        {warnings.length > 0 && (
+          <div className="warning" role="note">
+            <p>SongSelect says these won't download:</p>
+            <ul>
+              {warnings.map((w) => (
+                <li key={w.number}>
+                  Song {w.number} ({w.title}): {w.message}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <div className="download-row">
+          <button
+            className="primary"
+            onClick={downloadAll}
+            disabled={downloadBlocker !== null || locked || busy}
+          >
+            Download all
+          </button>
+          {downloadBlocker && <span className="muted">{downloadBlocker}</span>}
+          {!downloadBlocker && allThere && !locked && (
+            <span className="muted">
+              Every file is already there; nothing will be requested.
+            </span>
+          )}
+        </div>
       </section>
 
-      <OutputPanel
-        folder={folder}
-        date={date}
-        setlistName={setlistName}
-        onFolder={changeFolder}
-        onDate={setDate}
-        onSetlistName={setSetlistName}
-        preview={blocker ? null : preview}
-        previewProblem={blocker ?? previewError}
-      />
+      {download.visible && (
+        <RunPanel
+          run={download.run}
+          signedIn={signedIn}
+          loggingIn={session.loggingIn}
+          onLogin={() => void session.login()}
+          onAgain={download.again}
+          onCancel={download.cancel}
+          onOpenFolder={() => {
+            api.openOutputFolder().catch((e: unknown) => {
+              window.alert(errorMessage(e));
+            });
+          }}
+          onDismiss={download.dismiss}
+        />
+      )}
 
       {busy && <p className="muted">Talking to SongSelect…</p>}
 

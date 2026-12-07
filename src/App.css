@@ -377,3 +377,88 @@ section {
     background: #4a3b16;
   }
 }
+
+/* Download + run */
+fieldset.plain {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.download-row,
+.run-progress,
+.run-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.download .warning ul {
+  margin: 0.25rem 0 0.5rem;
+}
+
+.run .dir {
+  font-family: ui-monospace, "Cascadia Mono", Menlo, monospace;
+  font-size: 0.85em;
+  word-break: break-all;
+  margin: 0.25rem 0;
+}
+
+.run-progress progress {
+  flex: 1;
+  height: 0.9rem;
+}
+
+.run-items {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+  font-family: ui-monospace, "Cascadia Mono", Menlo, monospace;
+  font-size: 0.85em;
+}
+
+.run-item {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  padding: 0.1rem 0;
+}
+
+.status-icon {
+  width: 1.2em;
+  text-align: center;
+}
+
+.run-item .item-message {
+  font-family: Inter, Avenir, "Segoe UI", Helvetica, Arial, sans-serif;
+  color: var(--error);
+}
+
+.status-done .status-icon {
+  color: var(--ok);
+}
+
+.status-failed .status-icon {
+  color: var(--error);
+}
+
+.status-skipped,
+.status-queued {
+  color: var(--muted);
+}
+
+.status-downloading {
+  font-weight: 600;
+}
+
+.paused {
+  border-left: 4px solid var(--warning);
+  padding: 0.25rem 0.75rem;
+  margin: 0.5rem 0;
+}
+
+.paused p {
+  margin: 0.25rem 0 0.5rem;
+}

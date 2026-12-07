@@ -1,6 +1,7 @@
 //! Commands the main window calls. Thin wrappers over `api`, `batch` and
 //! `naming`; every SongSelect request goes through the throttled bridge.
 
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use serde::Serialize;
@@ -19,6 +20,11 @@ use crate::throttle::CancelToken;
 /// The batch currently running, if any (only one at a time).
 #[derive(Default)]
 pub struct ActiveBatch(Mutex<Option<CancelToken>>);
+
+/// The folder the most recent batch wrote to. "Open folder" only ever opens
+/// this, so the UI can't ask the OS to open arbitrary paths.
+#[derive(Default)]
+pub struct LastOutput(Mutex<Option<PathBuf>>);
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -166,6 +172,7 @@ pub fn preview_plan(
 pub async fn download_setlist<R: Runtime>(
     app: AppHandle<R>,
     active: State<'_, ActiveBatch>,
+    last: State<'_, LastOutput>,
     rows: Vec<SetlistRow>,
     output: OutputSpec,
     defaults: ChartOptions,
@@ -181,6 +188,7 @@ pub async fn download_setlist<R: Runtime>(
         *slot = Some(t.clone());
         t
     };
+    *last.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(plan.dir.clone());
     let client = BridgeClient::with_cancel(app, token.clone());
     let summary = batch::run(&client, &plan, &token, |e| {
         let _ = on_event.send(e);
@@ -195,6 +203,27 @@ pub fn cancel_download(active: State<'_, ActiveBatch>) {
     if let Some(t) = active.0.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
         t.cancel();
     }
+}
+
+/// Open the last batch's folder in the system file browser.
+#[tauri::command]
+pub fn open_output_folder<R: Runtime>(
+    app: AppHandle<R>,
+    last: State<'_, LastOutput>,
+) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let dir = last
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .ok_or("nothing has been downloaded yet")?;
+    if !dir.is_dir() {
+        return Err("the folder does not exist (nothing was written to it)".into());
+    }
+    app.opener()
+        .open_path(dir.display().to_string(), None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 /// Dev-only sample: a hard-coded 3-song setlist into `Downloads/ccli-dev`.
@@ -235,13 +264,23 @@ fn dev_sample<R: Runtime>(app: &AppHandle<R>) -> Result<(Vec<SetlistRow>, Output
 pub async fn dev_download_sample<R: Runtime>(
     app: AppHandle<R>,
     active: State<'_, ActiveBatch>,
+    last: State<'_, LastOutput>,
     on_event: Channel<ProgressEvent>,
 ) -> Result<Summary, String> {
     if !cfg!(debug_assertions) {
         return Err("only available in development builds".into());
     }
     let (rows, output) = dev_sample(&app)?;
-    download_setlist(app, active, rows, output, ChartOptions::default(), on_event).await
+    download_setlist(
+        app,
+        active,
+        last,
+        rows,
+        output,
+        ChartOptions::default(),
+        on_event,
+    )
+    .await
 }
 
 /// Dev-only: with `CCLI_DEV_SAMPLE=1`, download the sample setlist once the

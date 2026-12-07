@@ -1,6 +1,6 @@
 // Typed wrappers over the Rust commands in `src-tauri/src/commands.rs` and
 // `session.rs`. Every SongSelect call is throttled on the Rust side.
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export type ApiErrorKind =
   | "sessionExpired"
@@ -109,6 +109,31 @@ export interface PlanPreview {
   files: PlannedFile[];
 }
 
+export type ItemStatus =
+  "queued" | "downloading" | "done" | "skipped" | "failed";
+
+export interface Summary {
+  dir: string;
+  done: number;
+  skipped: number;
+  failed: number;
+  /** Still queued when the run ended (cancelled or stopped). */
+  notRun: number;
+  cancelled: boolean;
+  /** Why the run stopped early, if SongSelect pushed back. */
+  stopped: ApiError | null;
+}
+
+/** Mirrors `batch::ProgressEvent` (`tag = "event", content = "data"`). */
+export type ProgressEvent =
+  | { event: "started"; data: { total: number; dir: string; files: string[] } }
+  | {
+      event: "item";
+      data: { index: number; status: ItemStatus; message: string | null };
+    }
+  | { event: "paused"; data: { reason: ApiError } }
+  | { event: "finished"; data: { summary: Summary } };
+
 export const api = {
   sessionState: () => invoke<SessionInfo>("session_state"),
   sessionLogin: () => invoke<void>("session_login"),
@@ -126,4 +151,21 @@ export const api = {
     output: OutputSpec,
     defaults: ChartOptions,
   ) => invoke<PlanPreview>("preview_plan", { rows, output, defaults }),
+  downloadSetlist: (
+    rows: SetlistRowDto[],
+    output: OutputSpec,
+    defaults: ChartOptions,
+    onEvent: (e: ProgressEvent) => void,
+  ) => {
+    const channel = new Channel<ProgressEvent>();
+    channel.onmessage = onEvent;
+    return invoke<Summary>("download_setlist", {
+      rows,
+      output,
+      defaults,
+      onEvent: channel,
+    });
+  },
+  cancelDownload: () => invoke<void>("cancel_download"),
+  openOutputFolder: () => invoke<void>("open_output_folder"),
 };

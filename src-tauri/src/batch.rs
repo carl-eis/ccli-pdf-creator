@@ -175,6 +175,8 @@ pub enum ProgressEvent {
     Started {
         total: usize,
         dir: PathBuf,
+        /// File names in job order, so the UI can label every item.
+        files: Vec<String>,
     },
     Item {
         index: usize,
@@ -279,6 +281,7 @@ pub async fn run<C: SongSelect>(
     (run.emit)(ProgressEvent::Started {
         total: plan.jobs.len(),
         dir: plan.dir.clone(),
+        files: plan.jobs.iter().map(|j| j.file_name.clone()).collect(),
     });
 
     for job in &plan.jobs {
@@ -657,7 +660,7 @@ mod tests {
         let ev = h.events.lock().unwrap();
         assert!(matches!(
             ev.first(),
-            Some(ProgressEvent::Started { total: 4, .. })
+            Some(ProgressEvent::Started { total: 4, files, .. }) if files[1] == "02.1 - This Is Amazing Grace (A).pdf"
         ));
         assert!(matches!(ev.last(), Some(ProgressEvent::Finished { .. })));
         // No leftover temp files.

@@ -21,6 +21,7 @@
     "allow-preview-plan",
     "allow-download-setlist",
     "allow-cancel-download",
+    "allow-open-output-folder",
     "allow-dev-download-sample"
   ]
 }

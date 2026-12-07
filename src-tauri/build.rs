@@ -16,6 +16,7 @@ const COMMANDS: &[&str] = &[
     "preview_plan",
     "download_setlist",
     "cancel_download",
+    "open_output_folder",
     "dev_download_sample",
 ];
 
