@@ -1,23 +1,60 @@
 :root {
   font-family: Inter, Avenir, Helvetica, Arial, sans-serif;
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 15px;
+  line-height: 1.5;
   color: #0f0f0f;
   background-color: #f6f6f6;
   font-synthesis: none;
-  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 }
 
 .container {
-  margin: 0;
-  padding-top: 10vh;
-  text-align: center;
+  margin: 0 auto;
+  padding: 1.5rem;
+  max-width: 1000px;
+}
+
+.spike-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.spike-fields label.wide {
+  flex-basis: 100%;
+}
+
+.spike-fields label.wide input {
+  width: 80%;
+}
+
+.spike-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.spike-output {
+  background: #fff;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  padding: 0.75rem;
+  max-height: 55vh;
+  overflow: auto;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     color: #f6f6f6;
     background-color: #2f2f2f;
+  }
+  .spike-output {
+    background: #1e1e1e;
+    border-color: #555;
   }
 }

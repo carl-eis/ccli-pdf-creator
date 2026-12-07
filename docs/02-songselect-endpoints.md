@@ -1,8 +1,10 @@
 # 02 — SongSelect API: Endpoints & Request Patterns
 
-_Status: updated 2026-12-07 — now covers 7 captured requests (was 2)._
+_Status: updated 2026-12-07 (Phase 1) — song search captured; antiforgery source, login detection and chart/key vocabularies confirmed from SongSelect's own frontend code. See §10._
 
-This document extrapolates the request patterns we'll build the Rust `reqwest` client around. It supersedes the "Critical first step" section of `01-app-investigation.md` for everything now confirmed.
+> **Superseded transport:** the app no longer sends HTTP from Rust with `reqwest`. All requests run as `fetch()` inside the SongSelect session webview (the "bridge", see `03-implementation-plan.md` §3). The endpoints, parameters and envelope below are unchanged; cookie/header replay (§2) is now handled by the browser itself.
+
+This document records the request patterns the bridge uses. It supersedes the "Critical first step" section of `01-app-investigation.md` for everything now confirmed.
 
 Source captures: `docs/prompt.txt` (PDF + lyric-video search) and `docs/more-api-details.txt` (song details, chord HTML, ping, rehearse).
 
@@ -19,11 +21,13 @@ Source captures: `docs/prompt.txt` (PDF + lyric-video search) and `docs/more-api
 | Chart HTML endpoint + parameters | ✅ confirmed (`GetSongChordsHTML`) |
 | Chart style → CSS injection mechanism | ✅ confirmed (decoded CSS payload) |
 | Song details / default key / subscription flags | ✅ confirmed (`GetSongDetails`) |
-| Session health check | ✅ confirmed (`user/Ping`) |
+| Session keep-alive | ✅ confirmed (`user/Ping`) — **not** a login check, see §10.2 |
+| Login state + antiforgery token | ✅ confirmed (`user/GetProfileDetails`, §10.1) |
 | Lyric-video search endpoint + form fields | ✅ confirmed (`GetLyricVideoSearchResults`) |
 | Cookie names & auth roles | ✅ confirmed (names & roles; values redacted) |
 | Multitrack metadata via rehearse API | ✅ confirmed (separate host, tangential) |
-| Chord-chart **song search** endpoint | ⛔ **still unknown** — capture still needed |
+| Chord-chart **song search** endpoint | ✅ confirmed (`GetSongSearchResults`, §10.3) |
+| Accepted key strings, `style` values, `columns` | ✅ confirmed from frontend code (§10.4–10.5) |
 | PDF is raw bytes (not JSON envelope) | ⚠️ inferred, likely |
 
 ---
@@ -298,3 +302,58 @@ Not needed for chord-chart download, but useful if we later want BPM/time-signat
 2. Confirm whether the antiforgery token is reusable across requests in a session.
 3. Write the Rust `reqwest` + `cookie_store` spike: `Ping → GetSongDetails → GetSongChordsPdf` for one song, replaying cookies + UA, writing the PDF to disk.
 4. Update this document once the song search is captured.
+
+---
+
+## 10. Phase 1 findings (bridge spike, 2026-12-07)
+
+Sources: SongSelect's own public frontend bundles (`/assets/index-*.js`, `ChordSheet-*.js`, `PDFStore-*.js`, `FontSettings-*.js`), read once to learn what the site itself sends, plus live requests through the in-app bridge. Bundle file names are content-hashed and will change.
+
+### 10.1 Antiforgery token & login state — `GET /api/user/GetProfileDetails`
+The frontend keeps a `profile` object loaded from `GET /api/user/GetProfileDetails` (standard envelope; the profile is `payload`), or preloaded as `window.initialSSProfile`. It holds:
+- `antiForgeryToken` — sent as the `RequestVerificationToken` header on **every non-GET** API call. There is no hidden form field or meta tag.
+- `signedIn` — the authoritative logged-in flag. Verified `false` in a fresh profile. The profile and its `antiForgeryToken` are returned **even when signed out**. The site sends a `client-locale` header only when *not* signed in.
+- Also `userId`, `orgId`, `subscriptionLevel`, `signInUrl`, `signOutUrl`, `switchOrgUrl`, `chordPreferences { style, columns }`, …
+
+The frontend polls this profile every 30 minutes and re-fetches it on `401` and `409`. If the user or org changes, it clears its cached tokens.
+
+**Bridge behaviour:** the token is read from `initialSSProfile` or `GetProfileDetails` and cached in page memory. On `409` it is refreshed and the request retried **once**, mirroring the site.
+
+### 10.2 Session expiry & `user/Ping`
+- `user/Ping` is a **keep-alive** that the site calls every 15 minutes. It returned `200 "Ping"` in a fresh, never-signed-in profile, so it **cannot** be used to detect login.
+- The site's fetch wrapper uses `redirect: "manual"`. A response of type `opaqueredirect` is treated as "edge auth expired, reload to sign in". The bridge does the same and reports `opaqueRedirect: true`, which maps to `ApiError::SessionExpired` in Phase 2.
+- Error mapping in the site: `401` → refetch profile, then fail; `409` → refetch profile, then retry once; `isSuccess:false` in a 2xx envelope → error with `publicStatusMessage(s)`.
+
+### 10.3 Song search — `POST /api/GetSongSearchResults`
+Confirmed (see `03` §2): multipart `numPerPage`, `search`, `page`, `expandToAllSongs=false`, `cat=all`, plus the antiforgery header. Response `payload`: `numResults`, `page`, `numPerPage`, `availableFilters[]`, `items[]` (`title`, `songNumber`, `slug`, `authors[]`, `productExists.chords`, …).
+
+### 10.4 Key strings (transpose picker)
+From `ToolbarSelectChordsTransposeKey`:
+- **Major:** `Ab A Bb B C C# Db D Eb E F F# Gb G` (14 strings; both enharmonic spellings exist for C#/Db and F#/Gb only).
+- **Minor:** `Abm Am Bbm Bm Cm C#m Dm D#m Ebm Em Fm F#m Gm G#m`.
+- The minor list is offered when the song's `defaultKey` ends in `m`, otherwise the major list. The default key is labelled "(Default)". The picker's fallback default is `A`.
+- Not offered: `A#`, `D#` (major), `G#` (major), `Cb`, `E#`, etc. The app should offer exactly these lists.
+
+### 10.5 Chart options (`GetSongChordsHTML` / `GetSongChordsPdf`)
+| Param | Values (from the site) |
+| --- | --- |
+| `style` | `Standard`, `Number` (Nashville numbers), `DoReMiFixed`, `DoReMiMovable` (labelled "Chart Type"). Default `Standard`. |
+| `columns` | `"1"` or `"2"` only (a two-column toggle). Default `1`. |
+| `activityType` | `downloaded`, `printed`, `shared` (PDF only). Use `downloaded`. |
+| `enableFontCustomization` | `"1"` when custom fonts are on; then `css` is required. `"0"` omits `css`. |
+| `css` | Built by the site's `buildCss(fontSize, fontSettings, dark=false, includeImports=true)` — see below. |
+
+**Font settings** (each of `headings`, `chords`, `lyrics`, `directions` has `size`, `color`, `highlight`, `family`):
+- Families: `Sans-Serif` → `'Open Sans', 'Verdana', sans-serif`; `Serif` → `'Playfair', 'Garamond', serif`; `Monospace` → `'Roboto Mono', 'Courier New', monospace`; `Handwriting` → `'Comic Neue', 'Brush Script MT', cursive`. Each has a Google Fonts `@import` URL.
+- Colours (text): `base100` (black in light mode) plus `blue #0733ff`, `brown #ab7942`, `cyan #04fdff`, `green #01f900`, `magenta #ff40ff`, `orange #ff9302`, `purple #942092`, `red #ff2601`, `yellow #fffc03`.
+- Highlights: `transparent rgba(0,0,0,0)`, `yellow #fffa00`, `green #01f800`, `cyan #04fafd`, `magenta #ff40fb`, `blue #0433ff`, `red #ff2600`, `gray-200 #929292`, `gray-100 #cacaca`.
+- Sizes are px strings (default `"16"`). CSS emits `size/16` em with 3 decimals. `.chord` and `.cproDirection` sizes are **relative to the lyrics size** (`chords/16 ÷ lyrics/16`). `body{font-size}` comes from the global font size.
+- The `background-color: undefined` seen in the capture is the lyrics highlight being unset. Phase 3 should emit `rgba(0,0,0,0)` there instead.
+
+The site's PDF filename is `<slugified-title>-chords-<key>.pdf`; ours follows `03` §1 naming instead.
+
+### 10.6 Still to confirm live (needs a signed-in session)
+- `GetSongDetails` with and without `slug`.
+- `GetSongChordsPdf` response `content-type` and `%PDF-` bytes through the bridge.
+- `GetSongSearchResults` through the bridge with the profile-sourced token.
+- `profile.signedIn` true after login; login persistence across an app restart (Windows, then macOS).

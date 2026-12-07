@@ -1,7 +1,22 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window",
+  "description": "Main (local) window: app UI commands. Never the bridge reply.",
   "windows": ["main"],
-  "permissions": ["core:default", "opener:default"]
+  "permissions": [
+    "core:default",
+    "opener:default",
+    "allow-session-show",
+    "allow-session-hide",
+    "allow-session-status",
+    "allow-spike-ping",
+    "allow-spike-log",
+    "allow-spike-profile",
+    "allow-spike-diagnose",
+    "allow-spike-song-details",
+    "allow-spike-search",
+    "allow-spike-download-pdf",
+    "allow-spike-probe-keys",
+    "allow-spike-scan-bundles"
+  ]
 }

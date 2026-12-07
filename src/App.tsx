@@ -1,10 +1,11 @@
 import "./App.css";
+import { SpikePanel } from "./spike/SpikePanel";
 
 function App() {
   return (
     <main className="container">
       <h1>CCLI Downloader</h1>
-      <p>Setlist chord-chart downloader for SongSelect.</p>
+      <SpikePanel />
     </main>
   );
 }
