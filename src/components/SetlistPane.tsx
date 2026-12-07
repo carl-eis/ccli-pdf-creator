@@ -21,6 +21,17 @@ import { FolderIcon, GripIcon, PlusIcon } from "./Icons";
 
 export const SETTINGS = "settings";
 
+export interface SaveState {
+  /** Nothing to save (no songs) or a download is running. */
+  disabled: boolean;
+  /** The current list matches what was last saved. */
+  saved: boolean;
+  /** The list is already in the database (Save updates it). */
+  existing: boolean;
+  /** Its name, for the tooltip. */
+  title: string;
+}
+
 interface Props {
   rows: Row[];
   selected: string;
@@ -30,6 +41,12 @@ interface Props {
   /** A run is showing: no adding or reordering. */
   locked: boolean;
   runLabel: (rowIndex: number) => RowRunLabel | null;
+  save: SaveState;
+  onSave: () => void;
+  /** Clear the set list to start another. */
+  onNew: () => void;
+  /** Starting a new list would lose unsaved changes: ask first. */
+  newNeedsConfirm: boolean;
 }
 
 /** The running order: compact rows, then the output settings entry. */
@@ -41,8 +58,22 @@ export function SetlistPane({
   onAdd,
   locked,
   runLabel,
+  save,
+  onSave,
+  onNew,
+  newNeedsConfirm,
 }: Props) {
   const [text, setText] = useState("");
+  const [confirmNew, setConfirmNew] = useState(false);
+
+  function startNew() {
+    if (newNeedsConfirm && !confirmNew) {
+      setConfirmNew(true);
+      return;
+    }
+    setConfirmNew(false);
+    onNew();
+  }
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, {
@@ -67,12 +98,41 @@ export function SetlistPane({
   return (
     <section className="setlist" aria-label="Setlist">
       <div className="pane-head">
-        <h2>Setlist</h2>
-        <span className="muted">
-          {rows.length > 1 && !locked
-            ? `${countLabel} · drag to reorder`
-            : countLabel}
-        </span>
+        <div className="pane-title">
+          <h2>Setlist</h2>
+          <span className="muted">
+            {rows.length > 1 && !locked
+              ? `${countLabel} · drag to reorder`
+              : countLabel}
+          </span>
+        </div>
+        <button
+          className={`btn ${confirmNew ? "btn-primary" : "btn-secondary"} new-btn`}
+          disabled={locked || (rows.length === 0 && !save.existing)}
+          title={
+            confirmNew
+              ? "The set list has unsaved changes. Click again to discard them."
+              : "Start a new, empty set list"
+          }
+          onClick={startNew}
+          onBlur={() => setConfirmNew(false)}
+        >
+          {confirmNew ? "Discard changes?" : "New"}
+        </button>
+        <button
+          className={`btn ${save.saved ? "btn-secondary" : "btn-primary"} save-btn`}
+          disabled={save.disabled || save.saved}
+          title={
+            save.saved
+              ? `“${save.title}” is saved`
+              : save.existing
+                ? `Save changes to “${save.title}”`
+                : `Save as “${save.title}”`
+          }
+          onClick={onSave}
+        >
+          {save.saved ? "Saved" : save.existing ? "Save changes" : "Save list"}
+        </button>
       </div>
       <div className="setlist-scroll">
         {rows.length === 0 && (

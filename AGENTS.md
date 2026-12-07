@@ -25,7 +25,8 @@ SongSelect itself.
 
 - `src/`: React UI. `api.ts` has typed wrappers over the Rust commands.
 - `src-tauri/src/`: `bridge/` (fetch inside the webview), `session.rs`,
-  `api/`, `throttle.rs`, `naming.rs`, `batch.rs`, `commands.rs`.
+  `api/`, `throttle.rs`, `naming.rs`, `batch.rs`, `db.rs` (SQLite: song
+  facts cache, settings, saved set lists, activity log), `commands.rs`.
 - `scripts/sync-version.mjs`: copies the version into the Cargo files.
 
 ## Contributing
@@ -54,7 +55,10 @@ SongSelect itself.
 - **Secrets:** never log or commit cookies, tokens, query strings or response
   bodies. Raw captures go in `*.raw.txt` / `*.har` (gitignored) and must be
   redacted before they become fixtures. `secret/` and `docs/prototypes/` are
-  gitignored.
+  gitignored. The activity log (`db.rs`) follows the same rule.
+- **Cache:** the database caches only facts about a song (title, slug,
+  authors, original key). Never store lyrics, chord charts, PDFs or
+  account-dependent data such as `products.*.authorized`.
 - **Version:** it lives only in `package.json`. Change it with
   `npm version X.Y.Z --no-git-tag-version` (syncs Cargo), never by hand.
   Releases are cut by tagging `vX.Y.Z`; the release workflow builds and

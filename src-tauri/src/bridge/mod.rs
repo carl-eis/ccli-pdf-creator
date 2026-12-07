@@ -319,7 +319,48 @@ pub async fn request<R: Runtime>(
     let result = call(app, "run", payload, want_bytes, DEFAULT_TIMEOUT).await;
     #[cfg(debug_assertions)]
     log_result(&req, &result);
+    activity_log(app, &req, &result);
     result
+}
+
+/// One line in the app's activity log per request: method, path, status
+/// and timing. Never query strings, bodies, cookies or token values.
+fn activity_log<R: Runtime>(
+    app: &AppHandle<R>,
+    req: &BridgeRequest,
+    result: &Result<BridgeResponse, BridgeError>,
+) {
+    use crate::db::{Level, log};
+    let method = match req.method {
+        Method::Get => "GET",
+        Method::Post => "POST",
+    };
+    let what = format!("{method} {}", req.path);
+    match result {
+        Ok(r) => {
+            let level = if (200..400).contains(&r.status) {
+                Level::Info
+            } else {
+                Level::Warn
+            };
+            let ms = r
+                .elapsed_ms
+                .map(|ms| format!(" ({ms} ms)"))
+                .unwrap_or_default();
+            log(
+                app,
+                level,
+                "songselect",
+                &format!("{what} → {}{ms}", r.status),
+            );
+        }
+        Err(e) => log(
+            app,
+            Level::Error,
+            "songselect",
+            &format!("{what} failed: {e}"),
+        ),
+    }
 }
 
 /// Dev log line per request: method, path, status and timing. Never query

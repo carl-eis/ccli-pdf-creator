@@ -16,6 +16,8 @@ interface Props {
   slug: string;
   /** The key the chords are shown in: the song's original key. */
   chordKey: string;
+  /** The song came from the cache, which never keeps lyrics. */
+  cached?: boolean;
   onError?: (e: unknown) => void;
 }
 
@@ -32,6 +34,7 @@ export function Lyrics({
   songNumber,
   slug,
   chordKey,
+  cached = false,
   onError,
 }: Props) {
   const [all, setAll] = useState(false);
@@ -111,7 +114,9 @@ export function Lyrics({
   } else if (sections.length === 0) {
     body = (
       <p className="muted" style={{ fontSize: 13 }}>
-        SongSelect didn't send lyrics for this song.
+        {cached
+          ? "Lyrics aren't kept on this computer. Refresh from SongSelect to see them."
+          : "SongSelect didn't send lyrics for this song."}
       </p>
     );
   } else {

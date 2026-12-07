@@ -10,8 +10,10 @@ import {
   type SearchItem,
 } from "./api";
 import { DownloadIcon, FolderIcon } from "./components/Icons";
+import { Logs } from "./components/Logs";
 import { RunPanel } from "./components/RunPanel";
-import { SessionBar } from "./components/SessionBar";
+import { SavedLists } from "./components/SavedLists";
+import { SessionBar, type View } from "./components/SessionBar";
 import { SETTINGS, SetlistPane } from "./components/SetlistPane";
 import { SettingsPane } from "./components/SettingsPane";
 import { SignInGate } from "./components/SignInGate";
@@ -19,15 +21,19 @@ import { RowProblem, SongDetail } from "./components/SongDetail";
 import { SongPicker } from "./components/SongPicker";
 import { chordChartCache } from "./chordChart";
 import { searchCache } from "./searchCache";
+import { setlistTitle } from "./labels";
 import { rowRunLabel, type RunState } from "./run";
 import {
   ccliNumber,
+  fromLoaded,
   newRow,
   rowNumber,
   rowStatus,
   rowsReducer,
+  sanitizeRowOptions,
   setlistBlocker,
   toDto,
+  toSaved,
   type Row,
 } from "./setlist";
 import { loadSettings, saveSetting } from "./settings";
@@ -49,6 +55,12 @@ function App() {
   // Bumped after a run so the preview re-checks which files now exist.
   const [previewTick, setPreviewTick] = useState(0);
   const { theme, toggle: toggleTheme, restore: restoreTheme } = useTheme();
+  const [view, setView] = useState<View>("setlist");
+  // The saved list that is open, and what it looked like when last saved.
+  const [saved, setSaved] = useState<{
+    id: number | null;
+    snapshot: string | null;
+  }>({ id: null, snapshot: null });
 
   useEffect(() => {
     void loadSettings().then((s) => {
@@ -127,6 +139,88 @@ function App() {
       handleError(e);
       dispatch({ type: "failed", id: rowId, error: errorMessage(e) });
     }
+  }
+
+  async function refreshSong(row: Row) {
+    if (!row.song) return;
+    dispatch({ type: "busy", id: row.id });
+    try {
+      const song = await api.getSong(row.song.songNumber, row.song.slug);
+      dispatch({ type: "refreshed", id: row.id, song });
+    } catch (e) {
+      handleError(e);
+      dispatch({ type: "failed", id: row.id, error: errorMessage(e) });
+    }
+  }
+
+  // ---- Saving and opening set lists.
+  const snapshot = JSON.stringify({
+    name: setlistName.trim(),
+    date,
+    items: toSaved(rows),
+  });
+  const dirty = snapshot !== saved.snapshot;
+  const listTitle = setlistTitle(setlistName, date);
+
+  async function saveList(asNew = false) {
+    const summary = await api.saveSetlist({
+      id: asNew ? null : saved.id,
+      name: setlistName.trim(),
+      serviceDate: date,
+      items: toSaved(rows),
+    });
+    setSaved({ id: summary.id, snapshot });
+  }
+
+  function saveFromPane() {
+    saveList().catch((e: unknown) => window.alert(errorMessage(e)));
+  }
+
+  async function openList(id: number) {
+    const list = await api.loadSetlist(id);
+    const { rows: loaded, lookups } = fromLoaded(list.items);
+    dispatch({ type: "replace", rows: loaded });
+    setSetlistName(list.name);
+    setDate(list.serviceDate);
+    setSelected(SETTINGS);
+    setSaved({
+      id: list.id,
+      snapshot: JSON.stringify({
+        name: list.name.trim(),
+        date: list.serviceDate,
+        items: list.items.map((it) => ({
+          input: it.input,
+          songNumber: it.songNumber,
+          slug: it.slug,
+          title: it.title,
+          keys: it.songNumber ? it.keys : [],
+          options: sanitizeRowOptions(it.options),
+        })),
+      }),
+    });
+    setView("setlist");
+    // Songs that weren't cached: look them up again, one at a time.
+    for (const l of lookups) {
+      try {
+        const song = await api.getSong(l.songNumber, l.slug);
+        dispatch({ type: "resolved", id: l.id, song, keys: l.keys });
+      } catch (e) {
+        handleError(e);
+        dispatch({ type: "failed", id: l.id, error: errorMessage(e) });
+      }
+    }
+  }
+
+  function newList() {
+    dispatch({ type: "replace", rows: [] });
+    setSetlistName("");
+    setSelected(SETTINGS);
+    setSaved({ id: null, snapshot: null });
+    setView("setlist");
+    void api
+      .defaultServiceDate()
+      .then(setDate)
+      .catch(() => {});
   }
 
   function retry(row: Row) {
@@ -310,6 +404,7 @@ function App() {
           onRematch={() => dispatch({ type: "unresolve", id: sel.id })}
           onRemove={() => remove(sel.id)}
           onError={handleError}
+          onRefresh={() => void refreshSong(sel)}
         />
       ) : status === "needsMatch" ? (
         <SongPicker
@@ -367,43 +462,81 @@ function App() {
         theme={theme}
         onToggleTheme={toggleTheme}
         logoutDisabled={download.running}
+        view={view}
+        onView={setView}
       />
-      <div className="workspace">
-        <SetlistPane
-          rows={rows}
-          selected={selected}
-          onSelect={setSelected}
-          onMove={(fromId, toId) => dispatch({ type: "move", fromId, toId })}
-          onAdd={addSong}
-          locked={runShowing}
-          runLabel={(i) => (runShowing ? rowRunLabel(download.run, i) : null)}
-        />
-        {detail}
-      </div>
-      {!runShowing && (
-        <div className="action-bar">
-          <FolderIcon style={{ flex: "none" }} />
-          <div className="where">
-            <span title={preview?.dir ?? folder}>
-              {preview?.dir ?? (folder || "No folder chosen")}
-            </span>
-            {note && (
-              <span className={`why${blocker || blocked ? "" : " ok"}`}>
-                {note}
-              </span>
-            )}
-          </div>
-          <div className="spacer" />
-          <button
-            className="btn btn-primary btn-large"
-            disabled={blocker !== null}
-            onClick={downloadAll}
-          >
-            <DownloadIcon />
-            Download all ({readyFiles.length}{" "}
-            {readyFiles.length === 1 ? "file" : "files"})
-          </button>
+      {view === "saved" ? (
+        <div className="workspace">
+          <SavedLists
+            currentId={saved.id}
+            dirty={dirty}
+            hasRows={rows.length > 0}
+            locked={download.running}
+            onLoad={openList}
+            onSaveAsNew={() => saveList(true)}
+            onNew={newList}
+            onDeleted={(id) => {
+              if (id === saved.id) setSaved({ id: null, snapshot: null });
+            }}
+          />
         </div>
+      ) : view === "logs" ? (
+        <div className="workspace">
+          <Logs />
+        </div>
+      ) : (
+        <>
+          <div className="workspace">
+            <SetlistPane
+              rows={rows}
+              selected={selected}
+              onSelect={setSelected}
+              onMove={(fromId, toId) =>
+                dispatch({ type: "move", fromId, toId })
+              }
+              onAdd={addSong}
+              save={{
+                disabled: rows.length === 0 || download.running,
+                saved: !dirty && saved.id !== null,
+                existing: saved.id !== null,
+                title: listTitle,
+              }}
+              onSave={saveFromPane}
+              onNew={newList}
+              newNeedsConfirm={dirty && rows.length > 0}
+              locked={runShowing}
+              runLabel={(i) =>
+                runShowing ? rowRunLabel(download.run, i) : null
+              }
+            />
+            {detail}
+          </div>
+          {!runShowing && (
+            <div className="action-bar">
+              <FolderIcon style={{ flex: "none" }} />
+              <div className="where">
+                <span title={preview?.dir ?? folder}>
+                  {preview?.dir ?? (folder || "No folder chosen")}
+                </span>
+                {note && (
+                  <span className={`why${blocker || blocked ? "" : " ok"}`}>
+                    {note}
+                  </span>
+                )}
+              </div>
+              <div className="spacer" />
+              <button
+                className="btn btn-primary btn-large"
+                disabled={blocker !== null}
+                onClick={downloadAll}
+              >
+                <DownloadIcon />
+                Download all ({readyFiles.length}{" "}
+                {readyFiles.length === 1 ? "file" : "files"})
+              </button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

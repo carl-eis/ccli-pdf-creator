@@ -5,7 +5,7 @@ import {
   type ChartOptions,
   type PlannedFile,
 } from "../api";
-import { defaultsSummary } from "../labels";
+import { ago, defaultsSummary } from "../labels";
 import { ccliNumber, toggleKey, type Row, type RowOptions } from "../setlist";
 import { Segmented } from "./Controls";
 import { WarningIcon } from "./Icons";
@@ -30,6 +30,8 @@ interface Props {
   onRemove: () => void;
   /** Lets the app notice an expired session from "Show chords". */
   onError?: (e: unknown) => void;
+  /** Fetch the song's facts from SongSelect again (shown for cached songs). */
+  onRefresh?: () => void;
 }
 
 /** A resolved song: its keys, its chart settings and the files it makes. */
@@ -44,6 +46,7 @@ export function SongDetail({
   onRematch,
   onRemove,
   onError,
+  onRefresh,
 }: Props) {
   const song = row.song!;
   const custom = row.options;
@@ -62,6 +65,24 @@ export function SongDetail({
       <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
         CCLI #{song.songNumber} · Original key {song.defaultKey}
       </div>
+      {song.cachedAt !== null && (
+        <div className="cached-note" role="status">
+          <span className="tag">Cached</span>
+          <span className="muted">
+            Song details from this computer, saved {ago(song.cachedAt)}.
+          </span>
+          {onRefresh && (
+            <button
+              className="btn btn-ghost"
+              disabled={row.busy}
+              onClick={onRefresh}
+            >
+              {row.busy ? "Refreshing…" : "Refresh from SongSelect"}
+            </button>
+          )}
+        </div>
+      )}
+      {row.error && <p className="ink">{row.error}</p>}
 
       {song.chordsProblem && (
         <div className="notice" role="note">
@@ -116,6 +137,7 @@ export function SongDetail({
         songNumber={song.songNumber}
         slug={song.slug}
         chordKey={song.defaultKey}
+        cached={song.cachedAt !== null}
         onError={onError}
       />
 

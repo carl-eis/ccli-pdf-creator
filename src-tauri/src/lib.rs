@@ -2,6 +2,7 @@ mod api;
 mod batch;
 mod bridge;
 mod commands;
+mod db;
 mod keys;
 mod naming;
 mod session;
@@ -14,12 +15,12 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_store::Builder::default().build())
         .manage(bridge::Bridge::default())
         .manage(throttle::Throttle::default())
         .manage(commands::ActiveBatch::default())
         .manage(commands::LastOutput::default())
         .setup(|app| {
+            db::setup(app.handle())?;
             session::create(app.handle())?;
             #[cfg(debug_assertions)]
             if std::env::var_os("CCLI_DEV_SAMPLE").is_some() {
@@ -59,6 +60,14 @@ pub fn run() {
             commands::cancel_download,
             commands::open_output_folder,
             commands::dev_download_sample,
+            commands::save_setlist,
+            commands::load_setlist,
+            db::get_settings,
+            db::set_setting,
+            db::list_setlists,
+            db::delete_setlist,
+            db::get_logs,
+            db::clear_logs,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

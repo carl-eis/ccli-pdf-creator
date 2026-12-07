@@ -28,6 +28,7 @@ const song = {
   defaultKey: "D",
   keyOptions: ["Ab", "A", "Bb", "B", "C", "C#", "Db", "D", "Eb", "E"],
   chordsProblem: null,
+  cachedAt: null,
   lyrics: [
     { label: "Verse", lines: ["Yahweh", "Holy is Your name"] },
     { label: "Chorus 1", lines: ["There will be no other god before You"] },
@@ -130,12 +131,8 @@ beforeEach(() => {
           };
         case "get_song":
           return holy;
-        case "plugin:store|load":
-          return 1;
-        case "plugin:store|get":
-          return (args as { key: string }).key === "outputFolder" && folder
-            ? [folder, true]
-            : [null, false];
+        case "get_settings":
+          return folder ? { outputFolder: folder } : {};
         case "preview_plan":
           return preview(
             (args as { rows: SetlistRowDto[] }).rows,
@@ -367,7 +364,7 @@ describe("App", () => {
     expect(
       calls.find(
         (c) =>
-          c.cmd === "plugin:store|set" &&
+          c.cmd === "set_setting" &&
           (c.args as { key: string }).key === "includeCcliNumber",
       )?.args,
     ).toMatchObject({ value: false });
@@ -542,6 +539,192 @@ describe("Download all", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Open folder" }));
     await waitFor(() =>
       expect(calls.some((c) => c.cmd === "open_output_folder")).toBe(true),
+    );
+  });
+});
+
+describe("Saved set lists", () => {
+  const cached = { ...song, lyrics: [], cachedAt: Date.now() - 3 * 86400_000 };
+  const summaryRow = {
+    id: 7,
+    name: "Morning",
+    serviceDate: "2026-12-20",
+    createdAt: 1,
+    updatedAt: Date.now(),
+    titles: ["No One", "Holy Forever"],
+  };
+
+  it("switches views from the top bar", async () => {
+    overrides.list_setlists = () => [];
+    overrides.get_logs = () => [
+      {
+        id: 1,
+        at: Date.now(),
+        level: "info",
+        source: "songselect",
+        message: "GET /api/GetSongDetails → 200 (80 ms)",
+      },
+    ];
+    await signedInApp();
+    const nav = screen.getByRole("navigation", { name: "Views" });
+    fireEvent.click(within(nav).getByRole("button", { name: "Saved Lists" }));
+    expect(await screen.findByText(/Nothing saved yet/)).toBeInTheDocument();
+    fireEvent.click(within(nav).getByRole("button", { name: "Logs" }));
+    expect(
+      await screen.findByText("GET /api/GetSongDetails → 200 (80 ms)"),
+    ).toBeInTheDocument();
+    fireEvent.click(within(nav).getByRole("button", { name: "Set List" }));
+    expect(screen.getByRole("region", { name: "Setlist" })).toBeInTheDocument();
+  });
+
+  it("saves the current list, then updates it", async () => {
+    overrides.save_setlist = (args) => ({
+      ...summaryRow,
+      id: 7,
+      name: (args.setlist as { name: string }).name,
+    });
+    await signedInApp();
+    const save = screen.getByRole("button", { name: "Save list" });
+    expect(save).toBeDisabled();
+    addSong("7188354");
+    await screen.findByRole("heading", { name: "No One" });
+    fireEvent.click(save);
+    expect(await screen.findByRole("button", { name: "Saved" })).toBeDisabled();
+    const first = calls.find((c) => c.cmd === "save_setlist")?.args as {
+      setlist: Record<string, unknown>;
+    };
+    expect(first.setlist).toMatchObject({
+      id: null,
+      serviceDate: "2026-12-13",
+      items: [
+        {
+          input: "7188354",
+          songNumber: "7188354",
+          slug: "no-one",
+          title: "No One",
+          keys: ["D"],
+          options: null,
+        },
+      ],
+    });
+
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Keys" })).getByRole("button", {
+        name: "E",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByRole("button", { name: "Saved" });
+    const second = calls.filter((c) => c.cmd === "save_setlist")[1]?.args as {
+      setlist: { id: number; items: { keys: string[] }[] };
+    };
+    expect(second.setlist.id).toBe(7);
+    expect(second.setlist.items[0].keys).toEqual(["D", "E"]);
+  });
+
+  it("opens a saved list from the cache without asking SongSelect", async () => {
+    overrides.list_setlists = () => [summaryRow];
+    overrides.load_setlist = () => ({
+      ...summaryRow,
+      items: [
+        {
+          input: "7188354",
+          songNumber: "7188354",
+          slug: "no-one",
+          title: "No One",
+          keys: ["E"],
+          options: { columns: 2, fontSize: 20 },
+          song: cached,
+        },
+        {
+          input: "holy forever",
+          songNumber: "7203474",
+          slug: "holy-forever",
+          title: "Holy Forever",
+          keys: ["C"],
+          options: null,
+          song: null,
+        },
+      ],
+    });
+    await signedInApp();
+    fireEvent.click(screen.getByRole("button", { name: "Saved Lists" }));
+    const card = await screen.findByRole("listitem", { name: "Morning" });
+    fireEvent.click(within(card).getByRole("button", { name: "Open" }));
+
+    // The uncached song is looked up again; the cached one isn't.
+    await waitFor(() =>
+      expect(calls.filter((c) => c.cmd === "get_song")).toHaveLength(1),
+    );
+    expect(calls.find((c) => c.cmd === "get_song")?.args).toMatchObject({
+      songNumber: "7203474",
+    });
+    expect(calls.some((c) => c.cmd === "resolve_song_number")).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Song 01: No One" }));
+    expect(screen.getByText("Cached")).toBeInTheDocument();
+    expect(screen.getByText(/saved 3 days ago/)).toBeInTheDocument();
+    expect(screen.getByText(/Lyrics aren't kept/)).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("group", { name: "Keys" })).getByRole("button", {
+        name: "E",
+        pressed: true,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Saved" }),
+    ).toBeInTheDocument();
+
+    // Refresh asks SongSelect and keeps the chosen key.
+    overrides.get_song = () => song;
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from SongSelect" }),
+    );
+    await waitFor(() => expect(screen.queryByText("Cached")).toBeNull());
+    expect(
+      calls.filter((c) => c.cmd === "get_song").slice(-1)[0]?.args,
+    ).toMatchObject({ songNumber: "7188354", slug: "no-one" });
+    expect(
+      within(screen.getByRole("group", { name: "Keys" })).getByRole("button", {
+        name: "E",
+        pressed: true,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("starts a new list from the setlist header, asking first", async () => {
+    await signedInApp();
+    const newButton = screen.getByRole("button", { name: "New" });
+    expect(newButton).toBeDisabled();
+    addSong("7188354");
+    await screen.findByRole("heading", { name: "No One" });
+    fireEvent.click(newButton);
+    expect(
+      screen.getByRole("button", { name: /Song 01: No One/ }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes?" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /Song 01/ })).toBeNull(),
+    );
+    expect(screen.getByRole("button", { name: "New" })).toBeDisabled();
+  });
+
+  it("asks before replacing unsaved changes", async () => {
+    overrides.list_setlists = () => [summaryRow];
+    overrides.load_setlist = () => ({ ...summaryRow, items: [] });
+    await signedInApp();
+    addSong("7188354");
+    await screen.findByRole("heading", { name: "No One" });
+    fireEvent.click(screen.getByRole("button", { name: "Saved Lists" }));
+    const card = await screen.findByRole("listitem", { name: "Morning" });
+    fireEvent.click(within(card).getByRole("button", { name: "Open" }));
+    expect(within(card).getByText(/changes that aren't saved/)).toBeVisible();
+    expect(calls.some((c) => c.cmd === "load_setlist")).toBe(false);
+    fireEvent.click(
+      within(card).getByRole("button", { name: "Discard and open" }),
+    );
+    await waitFor(() =>
+      expect(calls.some((c) => c.cmd === "load_setlist")).toBe(true),
     );
   });
 });

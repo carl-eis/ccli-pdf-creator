@@ -2,14 +2,18 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_CHART_OPTIONS, type SongView } from "./api";
 import {
   ccliNumber,
+  fromLoaded,
   matchLabel,
   moveRow,
   newRow,
   rowNumber,
   rowStatus,
+  restoredKeys,
   rowsReducer,
+  sanitizeRowOptions,
   setlistBlocker,
   toDto,
+  toSaved,
   toggleKey,
 } from "./setlist";
 
@@ -21,6 +25,7 @@ const song: SongView = {
   defaultKey: "D",
   keyOptions: ["Ab", "A", "Bb", "B", "C", "C#", "Db", "D", "Eb", "E"],
   chordsProblem: null,
+  cachedAt: null,
   lyrics: [],
 };
 
@@ -126,5 +131,122 @@ describe("setlistBlocker", () => {
     expect(setlistBlocker([ready, nf])).toBe("1 CCLI number wasn't found.");
     expect(setlistBlocker([noKey])).toBe("Pick a key for 1 song.");
     expect(setlistBlocker([ready])).toBeNull();
+  });
+});
+
+describe("saving and loading", () => {
+  it("stores what the row needs to come back", () => {
+    const resolved = {
+      ...newRow("7188354"),
+      song,
+      keys: ["D", "Numbers"],
+      options: { columns: 2 as const, fontSize: 20 },
+    };
+    const unmatched = { ...newRow("holy forever"), keys: ["G"] };
+    expect(toSaved([resolved, unmatched])).toEqual([
+      {
+        input: "7188354",
+        songNumber: "7188354",
+        slug: "no-one",
+        title: "No One",
+        keys: ["D", "Numbers"],
+        options: { columns: 2, fontSize: 20 },
+      },
+      {
+        input: "holy forever",
+        songNumber: null,
+        slug: null,
+        title: null,
+        keys: [],
+        options: null,
+      },
+    ]);
+  });
+
+  it("restores cached songs and lists the rest for a lookup", () => {
+    const cached = { ...song, cachedAt: 1 };
+    const { rows, lookups } = fromLoaded([
+      {
+        input: "7188354",
+        songNumber: "7188354",
+        slug: "no-one",
+        title: "No One",
+        keys: ["E", "Z"],
+        options: { columns: 2, fontSize: 20 },
+        song: cached,
+      },
+      {
+        input: "holy",
+        songNumber: "7203474",
+        slug: "holy-forever",
+        title: "Holy Forever",
+        keys: ["C"],
+        options: { columns: 3 },
+        song: null,
+      },
+      {
+        input: "unmatched",
+        songNumber: null,
+        slug: null,
+        title: null,
+        keys: [],
+        options: null,
+        song: null,
+      },
+    ]);
+    expect(rows[0]).toMatchObject({
+      song: cached,
+      keys: ["E"],
+      options: { columns: 2, fontSize: 20 },
+    });
+    expect(rowStatus(rows[1])).toBe("busy");
+    expect(rows[1].options).toBeNull();
+    expect(rowStatus(rows[2])).toBe("needsMatch");
+    expect(lookups).toEqual([
+      {
+        id: rows[1].id,
+        songNumber: "7203474",
+        slug: "holy-forever",
+        keys: ["C"],
+      },
+    ]);
+  });
+
+  it("keeps saved keys the song still offers, else the original key", () => {
+    expect(restoredKeys(song)).toEqual(["D"]);
+    expect(restoredKeys(song, ["Numbers", "E"])).toEqual(["Numbers", "E"]);
+    expect(restoredKeys(song, ["Q"])).toEqual(["D"]);
+    expect(restoredKeys(song, [])).toEqual([]);
+  });
+
+  it("drops malformed row options", () => {
+    expect(sanitizeRowOptions({ columns: 1, fontSize: 14 })).toEqual({
+      columns: 1,
+      fontSize: 14,
+    });
+    expect(sanitizeRowOptions({ columns: 1, fontSize: 15 })).toBeNull();
+    expect(sanitizeRowOptions("x")).toBeNull();
+    expect(sanitizeRowOptions(null)).toBeNull();
+  });
+
+  it("refreshing a song keeps its keys and options", () => {
+    const row = {
+      ...newRow("7188354"),
+      song: { ...song, cachedAt: 1 },
+      keys: ["E"],
+      options: { columns: 2 as const, fontSize: 20 },
+      busy: true,
+    };
+    const [next] = rowsReducer([row], {
+      type: "refreshed",
+      id: row.id,
+      song,
+    });
+    expect(next).toMatchObject({
+      song,
+      keys: ["E"],
+      options: row.options,
+      busy: false,
+    });
   });
 });

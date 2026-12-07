@@ -7,7 +7,6 @@
     "core:default",
     "opener:default",
     "dialog:allow-open",
-    "store:default",
     "allow-session-show",
     "allow-session-hide",
     "allow-session-status",
@@ -23,6 +22,14 @@
     "allow-download-setlist",
     "allow-cancel-download",
     "allow-open-output-folder",
-    "allow-dev-download-sample"
+    "allow-dev-download-sample",
+    "allow-save-setlist",
+    "allow-load-setlist",
+    "allow-get-settings",
+    "allow-set-setting",
+    "allow-list-setlists",
+    "allow-delete-setlist",
+    "allow-get-logs",
+    "allow-clear-logs"
   ]
 }

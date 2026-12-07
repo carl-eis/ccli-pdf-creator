@@ -22,3 +22,26 @@ export function fileLabel(f: PlannedFile): string {
   if (f.pending === "noKey") return `${f.fileName} (no key picked)`;
   return f.exists ? `${f.fileName} (already there, will skip)` : f.fileName;
 }
+
+/** "just now", "5 minutes ago", "3 days ago", "2 months ago". */
+export function ago(at: number, now = Date.now()): string {
+  const s = Math.max(0, Math.round((now - at) / 1000));
+  const units: [number, string][] = [
+    [365 * 86400, "year"],
+    [30 * 86400, "month"],
+    [7 * 86400, "week"],
+    [86400, "day"],
+    [3600, "hour"],
+    [60, "minute"],
+  ];
+  for (const [size, name] of units) {
+    const n = Math.floor(s / size);
+    if (n >= 1) return `${n} ${name}${n === 1 ? "" : "s"} ago`;
+  }
+  return "just now";
+}
+
+/** A saved list's name, or a stand-in for an unnamed one. */
+export function setlistTitle(name: string, serviceDate: string): string {
+  return name.trim() || `Set list for ${serviceDate || "no date"}`;
+}

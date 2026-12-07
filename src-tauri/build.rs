@@ -19,6 +19,14 @@ const COMMANDS: &[&str] = &[
     "cancel_download",
     "open_output_folder",
     "dev_download_sample",
+    "save_setlist",
+    "load_setlist",
+    "get_settings",
+    "set_setting",
+    "list_setlists",
+    "delete_setlist",
+    "get_logs",
+    "clear_logs",
 ];
 
 fn main() {
