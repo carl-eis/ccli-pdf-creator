@@ -1,192 +1,249 @@
 import type { ItemStatus } from "../api";
-import { completedCount, summaryText, type RunState } from "../run";
+import { completedCount, type RunItem, type RunState } from "../run";
+import { FolderIcon, RetryIcon, WarningIcon } from "./Icons";
 
 interface Props {
   run: RunState;
   signedIn: boolean;
   loggingIn: boolean;
-  onLogin: () => void;
+  /** Open the SongSelect sign-in; the run continues once signed in. */
+  onSignInContinue: () => void;
+  /** Run the same setlist again: continue, or retry failures. */
   onAgain: () => void;
+  onStopHere: () => void;
   onCancel: () => void;
   onOpenFolder: () => void;
-  onDismiss: () => void;
+  onBack: () => void;
 }
 
-const STATUS_LABEL: Record<ItemStatus, string> = {
-  queued: "Waiting",
-  downloading: "Downloading",
-  done: "Done",
-  skipped: "Already there",
-  failed: "Failed",
-};
+function itemLabel(it: RunItem, run: RunState): string {
+  const labels: Record<ItemStatus, string> = {
+    queued: "Queued",
+    downloading: "Downloading",
+    done: "Saved",
+    skipped: "Skipped",
+    failed: "Failed",
+  };
+  if (it.status === "queued" && run.phase === "finished") {
+    if (run.paused) return "Waiting";
+    return run.summary?.cancelled ? "Cancelled" : "Not run";
+  }
+  return labels[it.status];
+}
 
-const STATUS_ICON: Record<ItemStatus, string> = {
-  queued: "·",
-  downloading: "↓",
-  done: "✓",
-  skipped: "=",
-  failed: "✗",
-};
+function itemMessage(it: RunItem): string | null {
+  if (it.status === "skipped") return "Already in the folder.";
+  return it.message;
+}
+
+/** `03.2` from `03.2 - Title (G).pdf`. */
+function fileNumber(fileName: string): string {
+  return fileName.split(" - ")[0];
+}
 
 export function RunPanel({
   run,
   signedIn,
   loggingIn,
-  onLogin,
+  onSignInContinue,
   onAgain,
+  onStopHere,
   onCancel,
   onOpenFolder,
-  onDismiss,
+  onBack,
 }: Props) {
-  const total = run.items.length;
-  const completed = completedCount(run.items);
+  const n = run.items.length;
+  const finished = completedCount(run.items);
   const running = run.phase === "running";
+  const paused = !running && run.paused !== null;
   const s = run.summary;
 
+  let kicker: string;
+  let title: string;
+  if (running) {
+    const cur = run.items.findIndex((i) => i.status === "downloading");
+    kicker = run.cancelling ? "Cancelling" : "Downloading";
+    title =
+      n === 0
+        ? "Starting…"
+        : `File ${Math.min((cur >= 0 ? cur : finished) + 1, n)} of ${n}`;
+  } else if (run.error) {
+    kicker = "Couldn't start";
+    title = "The download didn't start";
+  } else if (paused) {
+    kicker = "Paused";
+    title = `${finished} of ${n} files done`;
+  } else {
+    const problems = (s?.failed ?? 0) + (s?.notRun ?? 0) > 0;
+    kicker = s?.cancelled
+      ? "Cancelled"
+      : problems
+        ? "Finished with problems"
+        : "Finished";
+    title = `${s?.done ?? 0} of ${n} downloaded`;
+  }
+
+  const pct = n ? Math.round((finished / n) * 100) : 0;
+  const nextFile = run.items.find((i) => i.status === "queued");
+  const summaryView = !running && !paused && !run.error && s;
+
   return (
-    <section className="run" aria-label="Download progress">
-      <h2>{running ? "Downloading…" : "Download finished"}</h2>
-
-      {run.dir && <p className="dir">{run.dir}</p>}
-
-      {total > 0 && (
-        <div className="run-progress">
-          <progress
-            max={total}
-            value={completed}
+    <section className="detail run" aria-label="Download progress">
+      <div className="run-head">
+        <div className="kicker">{kicker}</div>
+        <h2>{title}</h2>
+        {!summaryView && !run.error && (
+          <div
+            className="progress"
+            role="progressbar"
             aria-label="Overall progress"
-          />
-          <span className="muted">
-            {completed} of {total}
-          </span>
+            aria-valuemin={0}
+            aria-valuemax={n}
+            aria-valuenow={finished}
+          >
+            <div style={{ width: `${pct}%` }} />
+          </div>
+        )}
+        {summaryView && (
+          <div className="counts" role="status">
+            <div>
+              <span className="n">{s.done}</span>
+              <span className="l">Saved</span>
+            </div>
+            <div>
+              <span className="n">{s.skipped}</span>
+              <span className="l">Skipped (already there)</span>
+            </div>
+            <div>
+              <span className="n">{s.failed + s.notRun}</span>
+              <span className="l">
+                {s.notRun ? "Failed or not run" : "Failed"}
+              </span>
+            </div>
+          </div>
+        )}
+        {run.error ? (
+          <p className="ink">{run.error}</p>
+        ) : (
+          <div className="run-note">
+            {running
+              ? "One request at a time, a few seconds apart, like browsing SongSelect by hand."
+              : run.dir}
+          </div>
+        )}
+      </div>
+
+      {paused && run.paused && (
+        <div className="notice" role="alert">
+          <WarningIcon size={20} />
+          {run.paused.kind === "sessionExpired" ? (
+            <>
+              <div className="notice-title">SongSelect signed you out</div>
+              <div className="notice-body">
+                The download has paused instead of retrying. Nothing is lost:
+                sign in again and it picks up
+                {nextFile ? ` at file ${fileNumber(nextFile.fileName)}` : ""}.
+              </div>
+              <div className="notice-actions">
+                {signedIn ? (
+                  <button className="btn btn-primary" onClick={onAgain}>
+                    Continue
+                  </button>
+                ) : (
+                  <button
+                    className="btn btn-primary"
+                    onClick={onSignInContinue}
+                  >
+                    {loggingIn ? "Finish signing in…" : "Sign in and continue"}
+                  </button>
+                )}
+                <button className="btn btn-secondary" onClick={onStopHere}>
+                  Stop here
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="notice-title">SongSelect pushed back</div>
+              <div className="notice-body">
+                The download paused: {run.paused.message}. Wait a few minutes,
+                or check SongSelect in your browser, before continuing.
+              </div>
+              <div className="notice-actions">
+                <button
+                  className="btn btn-primary"
+                  onClick={onAgain}
+                  disabled={!signedIn}
+                >
+                  Continue
+                </button>
+                <button className="btn btn-secondary" onClick={onStopHere}>
+                  Stop here
+                </button>
+              </div>
+            </>
+          )}
         </div>
       )}
 
-      {running && (
-        <p className="muted">
-          Charts are fetched one at a time, a few seconds apart, the way you
-          would in a browser.
-        </p>
-      )}
-
-      {run.error && <p className="error">Could not start: {run.error}</p>}
-
-      {s && !run.error && (
-        <p className="summary" role="status">
-          {s.cancelled ? "Cancelled. " : ""}
-          {summaryText(s)}.
-        </p>
-      )}
-
-      {run.paused && !running && (
-        <PausedNotice
-          kind={run.paused.kind}
-          message={run.paused.message}
-          signedIn={signedIn}
-          loggingIn={loggingIn}
-          onLogin={onLogin}
-          onContinue={onAgain}
-        />
-      )}
-
-      {total > 0 && (
-        <ol className="run-items">
-          {run.items.map((it, i) => (
+      <ol className="run-items">
+        {run.items.map((it, i) => {
+          const msg = itemMessage(it);
+          return (
             <li key={i} className={`run-item status-${it.status}`}>
-              <span
-                className="status-icon"
-                aria-label={STATUS_LABEL[it.status]}
-                title={STATUS_LABEL[it.status]}
-              >
-                {STATUS_ICON[it.status]}
-              </span>
+              <span className="status-word">{itemLabel(it, run)}</span>
               <span className="file">{it.fileName}</span>
-              {it.message && it.status !== "skipped" && (
-                <span className="item-message">{it.message}</span>
-              )}
+              {msg && <span className="msg">{msg}</span>}
             </li>
-          ))}
-        </ol>
+          );
+        })}
+      </ol>
+
+      {!paused && (
+        <div className="run-foot">
+          {running ? (
+            <button
+              className="btn btn-secondary"
+              onClick={onCancel}
+              disabled={run.cancelling}
+            >
+              {run.cancelling ? "Cancelling…" : "Cancel"}
+            </button>
+          ) : (
+            <>
+              {s && s.failed > 0 && (
+                <button
+                  className="btn btn-primary"
+                  onClick={onAgain}
+                  disabled={!signedIn}
+                >
+                  <RetryIcon size={14} />
+                  Retry failed ({s.failed})
+                </button>
+              )}
+              {s && s.failed === 0 && s.notRun > 0 && (
+                <button
+                  className="btn btn-primary"
+                  onClick={onAgain}
+                  disabled={!signedIn}
+                >
+                  Continue
+                </button>
+              )}
+              {s && s.done + s.skipped > 0 && (
+                <button className="btn btn-secondary" onClick={onOpenFolder}>
+                  <FolderIcon size={14} />
+                  Open folder
+                </button>
+              )}
+              <div className="spacer" />
+              <button className="btn btn-ghost" onClick={onBack}>
+                Back to setlist
+              </button>
+            </>
+          )}
+        </div>
       )}
-
-      <div className="run-actions">
-        {running ? (
-          <button onClick={onCancel} disabled={run.cancelling}>
-            {run.cancelling ? "Cancelling…" : "Cancel"}
-          </button>
-        ) : (
-          <>
-            {s && !run.paused && s.cancelled && s.notRun > 0 && (
-              <button onClick={onAgain} disabled={!signedIn}>
-                Continue
-              </button>
-            )}
-            {s && !run.paused && s.failed > 0 && (
-              <button
-                className="primary"
-                onClick={onAgain}
-                disabled={!signedIn}
-              >
-                Retry failed
-              </button>
-            )}
-            {s && s.done + s.skipped > 0 && (
-              <button onClick={onOpenFolder}>Open folder</button>
-            )}
-            <button onClick={onDismiss}>Close</button>
-          </>
-        )}
-      </div>
     </section>
-  );
-}
-
-function PausedNotice({
-  kind,
-  message,
-  signedIn,
-  loggingIn,
-  onLogin,
-  onContinue,
-}: {
-  kind: string;
-  message: string;
-  signedIn: boolean;
-  loggingIn: boolean;
-  onLogin: () => void;
-  onContinue: () => void;
-}) {
-  if (kind === "sessionExpired") {
-    return (
-      <div className="paused" role="alert">
-        <p>
-          Your SongSelect session ended, so the download stopped. Files already
-          saved are kept.{" "}
-          {signedIn
-            ? "You're signed in again; continue to fetch the rest."
-            : "Log in, then continue."}
-        </p>
-        {signedIn ? (
-          <button className="primary" onClick={onContinue}>
-            Continue
-          </button>
-        ) : (
-          <button className="primary" onClick={onLogin} disabled={loggingIn}>
-            {loggingIn ? "Finish signing in…" : "Log in"}
-          </button>
-        )}
-      </div>
-    );
-  }
-  return (
-    <div className="paused" role="alert">
-      <p>
-        The download stopped: {message}. Wait a few minutes (or check SongSelect
-        in your browser) before continuing.
-      </p>
-      <button onClick={onContinue} disabled={!signedIn}>
-        Continue
-      </button>
-    </div>
   );
 }

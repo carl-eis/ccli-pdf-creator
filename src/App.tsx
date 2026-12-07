@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import "./App.css";
 import {
   api,
@@ -9,50 +9,56 @@ import {
   type PlanPreview,
   type SearchItem,
 } from "./api";
-import { ChartOptionsForm } from "./components/ChartOptionsForm";
-import { OutputPanel } from "./components/OutputPanel";
+import { DownloadIcon, FolderIcon } from "./components/Icons";
 import { RunPanel } from "./components/RunPanel";
 import { SessionBar } from "./components/SessionBar";
-import { SetlistEditor } from "./components/SetlistEditor";
+import { SETTINGS, SetlistPane } from "./components/SetlistPane";
+import { SettingsPane } from "./components/SettingsPane";
+import { SignInGate } from "./components/SignInGate";
+import { RowProblem, SongDetail } from "./components/SongDetail";
 import { SongPicker } from "./components/SongPicker";
+import { searchCache } from "./searchCache";
+import { rowRunLabel, type RunState } from "./run";
 import {
   ccliNumber,
   newRow,
-  previewBlocker,
+  rowNumber,
+  rowStatus,
   rowsReducer,
+  setlistBlocker,
   toDto,
   type Row,
 } from "./setlist";
-import { chordWarnings, type RunState } from "./run";
 import { loadSettings, saveSetting } from "./settings";
 import { useDownload } from "./useDownload";
 import { useSession } from "./useSession";
+import { useTheme } from "./useTheme";
 
 function App() {
   const session = useSession();
-  const [rows, dispatch] = useReducer(rowsReducer, undefined, () => [newRow()]);
-  const [picker, setPicker] = useState<{ rowId: string; query: string } | null>(
-    null,
-  );
+  const [rows, dispatch] = useReducer(rowsReducer, []);
+  const [selected, setSelected] = useState<string>(SETTINGS);
   const [defaults, setDefaults] = useState<ChartOptions>(DEFAULT_CHART_OPTIONS);
   const [folder, setFolder] = useState("");
   const [date, setDate] = useState("");
   const [setlistName, setSetlistName] = useState("");
-  const [preview, setPreview] = useState<PlanPreview | null>(null);
+  const [fetchedPreview, setPreview] = useState<PlanPreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   // Bumped after a run so the preview re-checks which files now exist.
   const [previewTick, setPreviewTick] = useState(0);
+  const { theme, toggle: toggleTheme, restore: restoreTheme } = useTheme();
 
   useEffect(() => {
     void loadSettings().then((s) => {
       setFolder(s.outputFolder);
       setDefaults(s.chartDefaults);
+      restoreTheme(s.theme);
     });
     void api
       .defaultServiceDate()
       .then(setDate)
       .catch(() => {});
-  }, []);
+  }, [restoreTheme]);
 
   const { markExpired } = session;
   const handleError = useCallback(
@@ -70,30 +76,46 @@ function App() {
     [markExpired],
   );
   const download = useDownload(onRunFinished);
-  const locked = download.running;
+  const signedIn = session.state.status === "signedIn";
 
-  async function resolve(row: Row) {
-    const number = ccliNumber(row.input);
-    if (!number) {
-      setPicker({ rowId: row.id, query: row.input.trim() });
-      return;
+  // "Sign in and continue": pick the paused run back up once signed in.
+  const continueAfterSignIn = useRef(false);
+  const { again } = download;
+  useEffect(() => {
+    if (signedIn && continueAfterSignIn.current) {
+      continueAfterSignIn.current = false;
+      again();
     }
+  }, [signedIn, again]);
+
+  async function resolveNumber(row: Row, number: string) {
     dispatch({ type: "busy", id: row.id });
     try {
       const song = await api.resolveSongNumber(number);
       dispatch({ type: "resolved", id: row.id, song });
     } catch (e) {
       handleError(e);
-      const msg =
-        isApiError(e) && e.kind === "notFound"
+      const notFound = isApiError(e) && e.kind === "notFound";
+      dispatch({
+        type: "failed",
+        id: row.id,
+        error: notFound
           ? `No song with CCLI number ${number} was found.`
-          : errorMessage(e);
-      dispatch({ type: "failed", id: row.id, error: msg });
+          : errorMessage(e),
+        notFound,
+      });
     }
   }
 
+  function addSong(text: string) {
+    const row = newRow(text);
+    dispatch({ type: "add", row });
+    setSelected(row.id);
+    const number = ccliNumber(text);
+    if (number) void resolveNumber(row, number);
+  }
+
   async function pick(rowId: string, item: SearchItem) {
-    setPicker(null);
     dispatch({ type: "busy", id: rowId });
     try {
       const song = await api.getSong(item.songNumber, item.slug);
@@ -102,6 +124,19 @@ function App() {
       handleError(e);
       dispatch({ type: "failed", id: rowId, error: errorMessage(e) });
     }
+  }
+
+  function retry(row: Row) {
+    const number = ccliNumber(row.input);
+    if (number) void resolveNumber(row, number);
+    else dispatch({ type: "unresolve", id: row.id });
+  }
+
+  function remove(id: string) {
+    const i = rows.findIndex((r) => r.id === id);
+    const next = rows[i + 1] ?? rows[i - 1];
+    dispatch({ type: "remove", id });
+    setSelected(next ? next.id : SETTINGS);
   }
 
   function changeDefaults(o: ChartOptions) {
@@ -114,16 +149,16 @@ function App() {
     void saveSetting("outputFolder", f);
   }
 
-  const blocker = previewBlocker(rows, folder);
+  // File names for the setlist as it stands, placeholders included. Chart
+  // options don't affect names, so they're left out of the request.
   useEffect(() => {
-    if (blocker) return;
+    if (!folder || !date) return;
     let stale = false;
     const t = setTimeout(() => {
       api
         .previewPlan(
-          rows.map(toDto),
+          rows.map((r) => toDto(r, DEFAULT_CHART_OPTIONS)),
           { baseDir: folder, date, setlistName: setlistName.trim() || null },
-          defaults,
         )
         .then((p) => {
           if (!stale) {
@@ -142,24 +177,40 @@ function App() {
       stale = true;
       clearTimeout(t);
     };
-  }, [blocker, rows, folder, date, setlistName, defaults, previewTick]);
+  }, [rows, folder, date, setlistName, previewTick]);
 
-  const signedIn = session.state.status === "signedIn";
-  const busy = rows.some((r) => r.busy);
-  const warnings = chordWarnings(rows);
-  const downloadBlocker = locked
-    ? null
-    : !signedIn
-      ? "Log in to SongSelect to download."
-      : (blocker ?? (preview ? null : previewError));
-  const allThere =
-    preview !== null &&
-    preview.files.length > 0 &&
-    preview.files.every((f) => f.exists);
+  const preview = folder && date ? fetchedPreview : null;
+  const previewProblem = !folder
+    ? "Choose an output folder to see the file names."
+    : folder && date
+      ? previewError
+      : null;
+
+  // ---- What the download button says.
+  const readyFiles = preview?.files.filter((f) => !f.pending) ?? [];
+  const blocker = !signedIn
+    ? "Sign in to SongSelect to download."
+    : (setlistBlocker(rows) ??
+      (!folder
+        ? "Choose an output folder in Output & chart defaults."
+        : !date
+          ? "Pick a service date in Output & chart defaults."
+          : (previewError ?? (preview ? null : "Working out file names…"))));
+  const blocked = (() => {
+    const n = rows.filter((r) => r.song?.chordsProblem).length;
+    return n
+      ? `${n} ${n === 1 ? "chart" : "charts"} won't download (your SongSelect plan or the song's rights).`
+      : null;
+  })();
+  const allThere = readyFiles.length > 0 && readyFiles.every((f) => f.exists);
+  const note =
+    blocker ??
+    blocked ??
+    (allThere ? "Every file is already there; nothing will be requested." : "");
 
   function downloadAll() {
     void download.start({
-      rows: rows.map(toDto),
+      rows: rows.map((r) => toDto(r, defaults)),
       output: {
         baseDir: folder,
         date,
@@ -169,118 +220,174 @@ function App() {
     });
   }
 
-  return (
-    <main className="container">
-      <header className="app-header">
-        <h1>CCLI Downloader</h1>
-      </header>
-      <SessionBar
-        state={session.state}
-        loggingIn={session.loggingIn}
-        onLogin={() => void session.login()}
-        onLogout={() => void session.logout()}
-        onRetry={() => void session.check()}
-      />
-
-      {!signedIn && session.state.status !== "checking" && (
-        <p className="muted">
-          Log in to SongSelect to look up songs. You can still lay out the
-          setlist.
-        </p>
-      )}
-
-      <SetlistEditor
-        rows={rows}
-        dispatch={dispatch}
-        defaults={defaults}
-        onResolve={(r) => void resolve(r)}
-        disabled={locked}
-      />
-
-      <fieldset className="plain" disabled={locked}>
-        <section className="defaults" aria-label="Chart options">
-          <h2>Chart options</h2>
-          <p className="muted">
-            Used for every song unless a song has its own options (⚙).
-          </p>
-          <ChartOptionsForm
-            idPrefix="defaults"
-            value={defaults}
-            onChange={changeDefaults}
+  // ---- Screens.
+  const runShowing = download.visible;
+  if (!signedIn && !runShowing) {
+    if (session.state.status === "checking" && rows.length === 0) {
+      return (
+        <div className="app">
+          <div className="loading-screen muted">
+            Checking SongSelect sign-in…
+          </div>
+        </div>
+      );
+    }
+    if (session.state.status !== "checking") {
+      return (
+        <div className="app">
+          <SignInGate
+            state={session.state}
+            loggingIn={session.loggingIn}
+            onLogin={() => void session.login()}
+            onRetry={() => void session.check()}
+            theme={theme}
+            onToggleTheme={toggleTheme}
           />
-        </section>
+        </div>
+      );
+    }
+  }
 
-        <OutputPanel
+  const selIndex = rows.findIndex((r) => r.id === selected);
+  const sel = selIndex >= 0 ? rows[selIndex] : null;
+  const selNum = rowNumber(selIndex, rows.length);
+
+  let detail: React.ReactNode;
+  if (runShowing) {
+    detail = (
+      <RunPanel
+        run={download.run}
+        signedIn={signedIn}
+        loggingIn={session.loggingIn}
+        onSignInContinue={() => {
+          continueAfterSignIn.current = true;
+          void session.login();
+        }}
+        onAgain={download.again}
+        onStopHere={download.stopHere}
+        onCancel={download.cancel}
+        onOpenFolder={() => {
+          api.openOutputFolder().catch((e: unknown) => {
+            window.alert(errorMessage(e));
+          });
+        }}
+        onBack={() => {
+          download.dismiss();
+          setPreviewTick((t) => t + 1);
+        }}
+      />
+    );
+  } else if (sel) {
+    const status = rowStatus(sel);
+    const inner =
+      status === "resolved" ? (
+        <SongDetail
+          row={sel}
+          num={selNum}
+          defaults={defaults}
+          files={
+            preview ? preview.files.filter((f) => f.row === selIndex) : null
+          }
+          filesProblem={previewProblem}
+          onKeys={(keys) => dispatch({ type: "keys", id: sel.id, keys })}
+          onOptions={(options) =>
+            dispatch({ type: "options", id: sel.id, options })
+          }
+          onRematch={() => dispatch({ type: "unresolve", id: sel.id })}
+          onRemove={() => remove(sel.id)}
+        />
+      ) : status === "needsMatch" ? (
+        <SongPicker
+          key={sel.id}
+          row={sel}
+          num={selNum}
+          onPick={(item) => void pick(sel.id, item)}
+          onMatches={(count) =>
+            dispatch({ type: "matches", id: sel.id, count })
+          }
+          onError={handleError}
+          onRemove={() => remove(sel.id)}
+        />
+      ) : (
+        <RowProblem
+          row={sel}
+          num={selNum}
+          onRetry={() => retry(sel)}
+          onRemove={() => remove(sel.id)}
+        />
+      );
+    detail = <div className="detail">{inner}</div>;
+  } else {
+    detail = (
+      <div className="detail">
+        <SettingsPane
+          defaults={defaults}
+          onDefaults={changeDefaults}
           folder={folder}
           date={date}
           setlistName={setlistName}
           onFolder={changeFolder}
           onDate={setDate}
           onSetlistName={setSetlistName}
-          preview={blocker ? null : preview}
-          previewProblem={blocker ?? previewError}
+          preview={preview}
+          previewProblem={previewProblem}
         />
-      </fieldset>
+      </div>
+    );
+  }
 
-      <section className="download" aria-label="Download">
-        {warnings.length > 0 && (
-          <div className="warning" role="note">
-            <p>SongSelect says these won't download:</p>
-            <ul>
-              {warnings.map((w) => (
-                <li key={w.number}>
-                  Song {w.number} ({w.title}): {w.message}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <div className="download-row">
-          <button
-            className="primary"
-            onClick={downloadAll}
-            disabled={downloadBlocker !== null || locked || busy}
-          >
-            Download all
-          </button>
-          {downloadBlocker && <span className="muted">{downloadBlocker}</span>}
-          {!downloadBlocker && allThere && !locked && (
-            <span className="muted">
-              Every file is already there; nothing will be requested.
+  return (
+    <div className="app">
+      <SessionBar
+        state={session.state}
+        loggingIn={session.loggingIn}
+        onLogin={() => void session.login()}
+        onLogout={() => {
+          searchCache.clear();
+          void session.logout();
+        }}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        logoutDisabled={download.running}
+      />
+      <div className="workspace">
+        <SetlistPane
+          rows={rows}
+          selected={selected}
+          onSelect={setSelected}
+          onMove={(fromId, toId) => dispatch({ type: "move", fromId, toId })}
+          onAdd={addSong}
+          locked={runShowing}
+          runLabel={(i) => (runShowing ? rowRunLabel(download.run, i) : null)}
+        />
+        {detail}
+      </div>
+      {!runShowing && (
+        <div className="action-bar">
+          <FolderIcon style={{ flex: "none" }} />
+          <div className="where">
+            <span title={preview?.dir ?? folder}>
+              {preview?.dir ?? (folder || "No folder chosen")}
             </span>
-          )}
+            {note && (
+              <span className={`why${blocker || blocked ? "" : " ok"}`}>
+                {note}
+              </span>
+            )}
+          </div>
+          <div className="spacer" />
+          <button
+            className="btn btn-primary btn-large"
+            disabled={blocker !== null}
+            onClick={downloadAll}
+          >
+            <DownloadIcon />
+            Download all ({readyFiles.length}{" "}
+            {readyFiles.length === 1 ? "file" : "files"})
+          </button>
         </div>
-      </section>
-
-      {download.visible && (
-        <RunPanel
-          run={download.run}
-          signedIn={signedIn}
-          loggingIn={session.loggingIn}
-          onLogin={() => void session.login()}
-          onAgain={download.again}
-          onCancel={download.cancel}
-          onOpenFolder={() => {
-            api.openOutputFolder().catch((e: unknown) => {
-              window.alert(errorMessage(e));
-            });
-          }}
-          onDismiss={download.dismiss}
-        />
       )}
-
-      {busy && <p className="muted">Talking to SongSelect…</p>}
-
-      {picker && (
-        <SongPicker
-          key={`${picker.rowId}:${picker.query}`}
-          query={picker.query}
-          onPick={(item) => void pick(picker.rowId, item)}
-          onClose={() => setPicker(null)}
-          onError={handleError}
-        />
-      )}
-    </main>
+    </div>
   );
 }
 

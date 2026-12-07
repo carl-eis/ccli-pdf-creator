@@ -1,29 +1,44 @@
 // Setlist rows: the form state and the pure helpers around it.
 import type { ChartOptions, SetlistRowDto, SongView } from "./api";
 
+/** A song's own chart settings; everything else follows the defaults. */
+export interface RowOptions {
+  columns: 1 | 2;
+  fontSize: number;
+}
+
 export interface Row {
   id: string;
   /** What the user typed: a song name or a CCLI number. */
   input: string;
   song: SongView | null;
   keys: string[];
-  /** Per-song override of the global chart options. */
-  options: ChartOptions | null;
+  /** Per-song override of the default columns and text size. */
+  options: RowOptions | null;
   busy: boolean;
   error: string | null;
+  /** A CCLI number SongSelect doesn't know. */
+  notFound: boolean;
+  /** How many songs the last search for this row found, once known. */
+  matches: number | null;
 }
+
+export type RowStatus =
+  "busy" | "resolved" | "notFound" | "error" | "needsMatch";
 
 let counter = 0;
 export function newRow(input = ""): Row {
   counter += 1;
   return {
     id: `row-${Date.now().toString(36)}-${counter}`,
-    input,
+    input: input.trim(),
     song: null,
     keys: [],
     options: null,
     busy: false,
     error: null,
+    notFound: false,
+    matches: null,
   };
 }
 
@@ -33,34 +48,58 @@ export function ccliNumber(input: string): string | null {
   return /^\d{1,10}$/.test(s) ? s : null;
 }
 
-export function isResolved(row: Row): boolean {
-  return row.song !== null;
+export function rowStatus(row: Row): RowStatus {
+  if (row.busy) return "busy";
+  if (row.song) return "resolved";
+  if (row.notFound) return "notFound";
+  if (row.error) return "error";
+  return "needsMatch";
 }
 
-export function isReady(row: Row): boolean {
-  return row.song !== null && row.keys.length > 0;
+export function matchLabel(row: Row): string {
+  if (row.matches === null) return "Needs a match";
+  if (row.matches === 0) return "No matches";
+  return `${row.matches} ${row.matches === 1 ? "match" : "matches"} · pick one`;
 }
 
-/** What is missing before file names can be previewed, if anything. */
-export function previewBlocker(rows: Row[], folder: string): string | null {
-  if (!folder) return "Choose an output folder to see the file names.";
-  const firstUnready = rows.findIndex((r) => !isReady(r));
-  if (firstUnready >= 0) {
-    const r = rows[firstUnready];
-    return r.song
-      ? `Pick a key for song ${firstUnready + 1}.`
-      : `Look up song ${firstUnready + 1} to see the file names.`;
-  }
+/** `01`, `02`, … (three digits past 99 rows), as the file names number them. */
+export function rowNumber(index: number, total: number): string {
+  return String(index + 1).padStart(total > 99 ? 3 : 2, "0");
+}
+
+const plural = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
+
+/** Why the setlist can't be downloaded yet, if anything. */
+export function setlistBlocker(rows: Row[]): string | null {
+  if (rows.length === 0) return "Add a song to get started.";
+  const count = (s: RowStatus) => rows.filter((r) => rowStatus(r) === s).length;
+  if (count("busy")) return "Looking up songs on SongSelect…";
+  const unmatched = count("needsMatch") + count("error");
+  if (unmatched)
+    return `${plural(unmatched, "song needs", "songs need")} a match before downloading.`;
+  const notFound = count("notFound");
+  if (notFound)
+    return `${plural(notFound, "CCLI number wasn't", "CCLI numbers weren't")} found.`;
+  const noKey = rows.filter((r) => r.song && r.keys.length === 0).length;
+  if (noKey) return `Pick a key for ${plural(noKey, "song", "songs")}.`;
   return null;
 }
 
-export function toDto(row: Row): SetlistRowDto {
+export function effectiveOptions(
+  row: Row,
+  defaults: ChartOptions,
+): ChartOptions {
+  return row.options ? { ...defaults, ...row.options } : defaults;
+}
+
+export function toDto(row: Row, defaults: ChartOptions): SetlistRowDto {
   return {
     songNumber: row.song?.songNumber ?? "",
     slug: row.song?.slug ?? "",
     title: row.song?.title ?? row.input,
     keys: row.keys,
-    options: row.options,
+    options: row.options ? effectiveOptions(row, defaults) : null,
   };
 }
 
@@ -87,15 +126,16 @@ export function moveRow(rows: Row[], fromId: string, toId: string): Row[] {
 }
 
 export type RowAction =
-  | { type: "add" }
+  | { type: "add"; row: Row }
   | { type: "remove"; id: string }
   | { type: "move"; fromId: string; toId: string }
-  | { type: "input"; id: string; input: string }
   | { type: "busy"; id: string }
   | { type: "resolved"; id: string; song: SongView }
-  | { type: "failed"; id: string; error: string }
+  | { type: "failed"; id: string; error: string; notFound?: boolean }
+  | { type: "matches"; id: string; count: number }
+  | { type: "unresolve"; id: string }
   | { type: "keys"; id: string; keys: string[] }
-  | { type: "options"; id: string; options: ChartOptions | null };
+  | { type: "options"; id: string; options: RowOptions | null };
 
 function update(rows: Row[], id: string, f: (r: Row) => Row): Row[] {
   return rows.map((r) => (r.id === id ? f(r) : r));
@@ -104,33 +144,24 @@ function update(rows: Row[], id: string, f: (r: Row) => Row): Row[] {
 export function rowsReducer(rows: Row[], action: RowAction): Row[] {
   switch (action.type) {
     case "add":
-      return [...rows, newRow()];
-    case "remove": {
-      const next = rows.filter((r) => r.id !== action.id);
-      return next.length > 0 ? next : [newRow()];
-    }
+      return [...rows, action.row];
+    case "remove":
+      return rows.filter((r) => r.id !== action.id);
     case "move":
       return moveRow(rows, action.fromId, action.toId);
-    case "input":
-      // Editing the text un-resolves the row.
-      return update(rows, action.id, (r) => ({
-        ...r,
-        input: action.input,
-        song: null,
-        keys: [],
-        error: null,
-      }));
     case "busy":
       return update(rows, action.id, (r) => ({
         ...r,
         busy: true,
         error: null,
+        notFound: false,
       }));
     case "resolved":
       return update(rows, action.id, (r) => ({
         ...r,
         busy: false,
         error: null,
+        notFound: false,
         song: action.song,
         keys: [action.song.defaultKey],
       }));
@@ -139,6 +170,18 @@ export function rowsReducer(rows: Row[], action: RowAction): Row[] {
         ...r,
         busy: false,
         error: action.error,
+        notFound: action.notFound ?? false,
+      }));
+    case "matches":
+      return update(rows, action.id, (r) => ({ ...r, matches: action.count }));
+    case "unresolve":
+      // Back to picking a match for what was typed.
+      return update(rows, action.id, (r) => ({
+        ...r,
+        song: null,
+        keys: [],
+        error: null,
+        notFound: false,
       }));
     case "keys":
       return update(rows, action.id, (r) => ({ ...r, keys: action.keys }));

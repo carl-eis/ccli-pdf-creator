@@ -5,10 +5,12 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
-import type { ProgressEvent, Summary } from "./api";
+import type { PlannedFile, ProgressEvent, SetlistRowDto, Summary } from "./api";
+import { searchCache } from "./searchCache";
 
 const song = {
   title: "No One",
@@ -18,16 +20,66 @@ const song = {
   defaultKey: "D",
   keyOptions: ["Ab", "A", "Bb", "B", "C", "C#", "Db", "D", "Eb", "E"],
   chordsProblem: null,
+  lyrics: [
+    { label: "Verse", lines: ["Yahweh", "Holy is Your name"] },
+    { label: "Chorus 1", lines: ["There will be no other god before You"] },
+    { label: "Bridge", lines: ["Who else can lead us", "", "No one no one"] },
+  ],
+};
+
+const holy = {
+  ...song,
+  title: "Holy Forever",
+  slug: "holy-forever",
+  songNumber: "7203474",
+  defaultKey: "C",
 };
 
 let calls: { cmd: string; args: unknown }[] = [];
 let folder: string | null = null;
+let signedIn = true;
 let overrides: Record<string, (args: Record<string, unknown>) => unknown> = {};
+
+/** Mirrors the Rust preview closely enough for the UI. */
+function preview(rows: SetlistRowDto[]) {
+  const files: PlannedFile[] = [];
+  rows.forEach((r, row) => {
+    const n = String(row + 1).padStart(2, "0");
+    const base = { row, exists: false, index: files.length };
+    if (!r.songNumber)
+      files.push({
+        ...base,
+        key: null,
+        fileName: `${n} - …`,
+        pending: "needsMatch",
+      });
+    else if (r.keys.length === 0)
+      files.push({
+        ...base,
+        key: null,
+        fileName: `${n} - ${r.title}`,
+        pending: "noKey",
+      });
+    else
+      r.keys.forEach((key, k) =>
+        files.push({
+          ...base,
+          index: files.length,
+          key,
+          fileName: `${r.keys.length > 1 ? `${n}.${k + 1}` : n} - ${r.title} (${key}).pdf`,
+          pending: null,
+        }),
+      );
+  });
+  return { dir: "/music/2026-12-13", files };
+}
 
 beforeEach(() => {
   calls = [];
   folder = null;
+  signedIn = true;
   overrides = {};
+  searchCache.clear();
   mockIPC(
     (cmd, args) => {
       calls.push({ cmd, args });
@@ -36,15 +88,39 @@ beforeEach(() => {
       switch (cmd) {
         case "session_state":
           return {
-            signedIn: true,
+            signedIn,
             subscriptionLevel: "Advanced",
-            personName: null,
+            personName: "Sam Turner",
             orgName: "Grace Church",
           };
         case "default_service_date":
           return "2026-12-13";
         case "resolve_song_number":
           return song;
+        case "search_songs":
+          return {
+            numResults: 2,
+            page: 1,
+            numPerPage: 20,
+            items: [
+              {
+                title: "Holy Forever",
+                songNumber: "7203474",
+                slug: "holy-forever",
+                authors: ["Chris Tomlin"],
+                productExists: { chords: true },
+              },
+              {
+                title: "Holy Forever (Reprise)",
+                songNumber: "7230155",
+                slug: "holy-forever-reprise",
+                authors: ["Lena Brandt"],
+                productExists: { chords: false },
+              },
+            ],
+          };
+        case "get_song":
+          return holy;
         case "plugin:store|load":
           return 1;
         case "plugin:store|get":
@@ -52,18 +128,7 @@ beforeEach(() => {
             ? [folder, true]
             : [null, false];
         case "preview_plan":
-          return {
-            dir: "/music/2026-12-13",
-            files: [
-              {
-                index: 0,
-                row: 0,
-                key: "D",
-                fileName: "01 - No One (D).pdf",
-                exists: false,
-              },
-            ],
-          };
+          return preview((args as { rows: SetlistRowDto[] }).rows);
         default:
           return null;
       }
@@ -74,43 +139,144 @@ beforeEach(() => {
 
 afterEach(() => clearMocks());
 
+async function signedInApp() {
+  render(<App />);
+  await screen.findByText(/Signed in to SongSelect/);
+}
+
+function addSong(text: string) {
+  fireEvent.change(
+    screen.getByRole("textbox", { name: "Song name or CCLI number" }),
+    { target: { value: text } },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Add song" }));
+}
+
 describe("App", () => {
-  it("shows the title and the signed-in session", async () => {
+  it("asks to sign in when SongSelect has no session", async () => {
+    signedIn = false;
     render(<App />);
-    expect(
-      screen.getByRole("heading", { name: "CCLI Downloader" }),
-    ).toBeInTheDocument();
-    expect(
-      await screen.findByText(/Signed in to SongSelect/),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Grace Church/)).toBeInTheDocument();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Open SongSelect sign-in" }),
+    );
+    expect(calls.some((c) => c.cmd === "session_login")).toBe(true);
+    expect(screen.queryByRole("region", { name: "Setlist" })).toBeNull();
   });
 
-  it("resolves a CCLI number row and pre-selects the default key", async () => {
-    render(<App />);
-    const input = screen.getByRole("textbox", {
-      name: "Song 1: name or CCLI number",
-    });
-    fireEvent.change(input, { target: { value: "7188354" } });
-    fireEvent.click(screen.getByRole("button", { name: "Look up" }));
+  it("shows who is signed in", async () => {
+    await signedInApp();
+    expect(screen.getByText("Sam Turner")).toBeInTheDocument();
+    expect(screen.getByText("Grace Church")).toBeInTheDocument();
+  });
 
-    expect(await screen.findByText("No One")).toBeInTheDocument();
+  it("toggles the theme", async () => {
+    await signedInApp();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Switch to dark theme" }),
+    );
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(
+      screen.getByRole("button", { name: "Switch to light theme" }),
+    ).toBeInTheDocument();
+  });
+
+  it("resolves a CCLI number and pre-selects the original key", async () => {
+    await signedInApp();
+    addSong("7188354");
+    expect(
+      await screen.findByRole("heading", { name: "No One" }),
+    ).toBeInTheDocument();
     expect(
       calls.find((c) => c.cmd === "resolve_song_number")?.args,
     ).toMatchObject({ songNumber: "7188354" });
-    const d = screen.getByRole("button", { name: /^D/, pressed: true });
-    expect(d).toHaveAttribute("title", "D (default key)");
-    expect(screen.getByRole("button", { name: "E" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
+    const keys = screen.getByRole("group", { name: "Keys" });
+    const d = within(keys).getByRole("button", { name: "D", pressed: true });
+    expect(d).toHaveAttribute("title", "D (original key)");
+    fireEvent.click(within(keys).getByRole("button", { name: "E" }));
+    expect(
+      within(keys).getByRole("button", { name: "E", pressed: true }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Song 01: No One/ }),
+    ).toHaveTextContent("D · E");
+  });
+
+  it("shows the song's lyrics under the keys", async () => {
+    await signedInApp();
+    addSong("7188354");
+    const section = await screen.findByRole("region", { name: "Lyrics" });
+    expect(within(section).getByText("Holy is Your name")).toBeInTheDocument();
+    expect(within(section).getByText("Chorus 1")).toBeInTheDocument();
+    expect(within(section).queryByText("Bridge")).toBeNull();
+    fireEvent.click(
+      within(section).getByRole("button", {
+        name: /Show all lyrics \(1 more section\)/,
+      }),
     );
+    expect(
+      within(section).getByText("Who else can lead us"),
+    ).toBeInTheDocument();
+  });
+
+  it("explains an unknown CCLI number", async () => {
+    overrides.resolve_song_number = () => {
+      throw { kind: "notFound", message: "no such song" };
+    };
+    await signedInApp();
+    addSong("123");
+    expect(
+      await screen.findByRole("heading", { name: "CCLI #123 wasn't found" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Number not found")).toBeInTheDocument();
+  });
+
+  it("matches a song name by picking a search result", async () => {
+    await signedInApp();
+    addSong("holy forever");
+    expect(
+      await screen.findByRole("heading", { name: "Which “holy forever”?" }),
+    ).toBeInTheDocument();
+    const results = await screen.findByRole("list", { name: "Matches" });
+    expect(
+      within(results).getByRole("button", { name: /Holy Forever \(Reprise\)/ }),
+    ).toBeDisabled();
+    expect(screen.getAllByText("2 matches · pick one").length).toBeGreaterThan(
+      0,
+    );
+    fireEvent.click(
+      within(results).getByRole("button", { name: /^Holy Forever#/ }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Holy Forever" }),
+    ).toBeInTheDocument();
+    expect(calls.find((c) => c.cmd === "get_song")?.args).toMatchObject({
+      songNumber: "7203474",
+      slug: "holy-forever",
+    });
+    expect(calls.filter((c) => c.cmd === "search_songs")).toHaveLength(1);
   });
 
   it("asks for a folder before previewing file names", async () => {
-    render(<App />);
-    await waitFor(() =>
-      expect(screen.getByText(/Choose an output folder/)).toBeInTheDocument(),
+    await signedInApp();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Output & chart defaults/ }),
     );
+    expect(
+      screen.getByText("Choose an output folder to see the file names."),
+    ).toBeInTheDocument();
+  });
+
+  it("lists placeholder files for rows that aren't ready", async () => {
+    folder = "/music";
+    await signedInApp();
+    addSong("holy forever");
+    await screen.findByRole("list", { name: "Matches" });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Output & chart defaults/ }),
+    );
+    expect(
+      await screen.findByText("01 - … (needs a match)"),
+    ).toBeInTheDocument();
   });
 });
 
@@ -140,34 +306,38 @@ function controlDownload() {
 
 async function resolvedSetlist() {
   folder = "/music";
-  render(<App />);
-  await screen.findByText(/Signed in to SongSelect/);
-  fireEvent.change(
-    screen.getByRole("textbox", { name: "Song 1: name or CCLI number" }),
-    { target: { value: "7188354" } },
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Look up" }));
-  await screen.findByText("No One");
-  const button = screen.getByRole("button", { name: "Download all" });
+  await signedInApp();
+  addSong("7188354");
+  await screen.findByRole("heading", { name: "No One" });
+  const button = screen.getByRole("button", { name: /Download all/ });
   await waitFor(() => expect(button).toBeEnabled());
+  expect(button).toHaveTextContent("Download all (1 file)");
   return button;
 }
 
 const started: ProgressEvent = {
   event: "started",
-  data: { total: 1, dir: "/music/2026-12-13", files: ["01 - No One (D).pdf"] },
+  data: {
+    total: 1,
+    dir: "/music/2026-12-13",
+    files: ["01 - No One (D).pdf"],
+    rows: [0],
+  },
 };
 
 describe("Download all", () => {
-  it("is disabled until every row is resolved", async () => {
+  it("is disabled until every row is matched", async () => {
     folder = "/music";
-    render(<App />);
-    await screen.findByText(/Signed in to SongSelect/);
-    expect(screen.getByRole("button", { name: "Download all" })).toBeDisabled();
-    expect(screen.getAllByText(/Look up song 1/).length).toBeGreaterThan(0);
+    await signedInApp();
+    expect(screen.getByRole("button", { name: /Download all/ })).toBeDisabled();
+    expect(screen.getByText("Add a song to get started.")).toBeInTheDocument();
+    addSong("holy forever");
+    expect(
+      await screen.findByText("1 song needs a match before downloading."),
+    ).toBeInTheDocument();
   });
 
-  it("shows progress, locks the form, and cancels", async () => {
+  it("shows progress, locks the setlist, and cancels", async () => {
     const runs = controlDownload();
     fireEvent.click(await resolvedSetlist());
 
@@ -185,20 +355,28 @@ describe("Download all", () => {
         data: { index: 0, status: "downloading", message: null },
       });
     });
-    expect(screen.getByText("Downloading…")).toBeInTheDocument();
     expect(
-      screen.getByText("01 - No One (D).pdf", { selector: ".file" }),
+      screen.getByRole("heading", { name: "File 1 of 1" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Change" })).toBeDisabled();
+    expect(screen.getByText("01 - No One (D).pdf")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "Song name or CCLI number" }),
+    ).toBeNull();
+    expect(screen.getByRole("button", { name: "Log out" })).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(calls.some((c) => c.cmd === "cancel_download")).toBe(true);
     await act(async () => {
       runs[0].finish(summary({ done: 0, notRun: 1, cancelled: true }));
     });
-    expect(await screen.findByText(/Cancelled\./)).toBeInTheDocument();
+    expect(
+      screen.getByText("Cancelled", { selector: ".kicker" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Change" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Back to setlist" }));
+    expect(
+      screen.getByRole("textbox", { name: "Song name or CCLI number" }),
+    ).toBeInTheDocument();
   });
 
   it("retries failed items by re-running the same setlist", async () => {
@@ -220,7 +398,10 @@ describe("Download all", () => {
     expect(
       await screen.findByText("not found on SongSelect"),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Retry failed" }));
+    expect(
+      screen.getByText("Failed", { selector: ".setlist-row *" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry failed (1)" }));
     await waitFor(() => expect(runs).toHaveLength(2));
     const dl = calls.filter((c) => c.cmd === "download_setlist");
     expect(dl[1].args).toMatchObject({
@@ -228,11 +409,12 @@ describe("Download all", () => {
     });
   });
 
-  it("pauses on an expired session and asks to log in", async () => {
+  it("pauses when SongSelect signs out and continues after signing in", async () => {
     const runs = controlDownload();
     fireEvent.click(await resolvedSetlist());
     await waitFor(() => expect(runs).toHaveLength(1));
     await act(async () => {
+      runs[0].send(started);
       runs[0].finish(
         summary({
           done: 0,
@@ -241,11 +423,21 @@ describe("Download all", () => {
         }),
       );
     });
-    expect(await screen.findByRole("alert")).toHaveTextContent(/session ended/);
-    expect(
-      screen.getAllByRole("button", { name: "Log in" }).length,
-    ).toBeGreaterThan(0);
-    expect(screen.queryByRole("button", { name: "Retry failed" })).toBeNull();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /signed you out.*picks up at file 01/,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Sign in and continue" }),
+    );
+    expect(calls.some((c) => c.cmd === "session_login")).toBe(true);
+    expect(runs).toHaveLength(1);
+
+    // The session window reports a signed-in page: the run carries on.
+    await act(async () => {
+      const { emit } = await import("@tauri-apps/api/event");
+      await emit("session-page", { finished: true, onSongselect: true });
+    });
+    await waitFor(() => expect(runs).toHaveLength(2));
   });
 
   it("opens the output folder after a run", async () => {

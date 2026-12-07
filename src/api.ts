@@ -54,6 +54,13 @@ export interface SearchPage {
   items: SearchItem[];
 }
 
+export interface LyricSection {
+  /** `Verse 1`, `Chorus`, … */
+  label: string;
+  /** Empty strings are deliberate gaps. */
+  lines: string[];
+}
+
 export interface SongView {
   title: string;
   slug: string;
@@ -62,6 +69,8 @@ export interface SongView {
   defaultKey: string;
   keyOptions: string[];
   chordsProblem: ApiError | null;
+  /** In song order; empty when SongSelect sends none. */
+  lyrics: LyricSection[];
 }
 
 export type ChartStyle =
@@ -82,6 +91,34 @@ export const DEFAULT_CHART_OPTIONS: ChartOptions = {
   fontSize: 16,
 };
 
+/** The text sizes offered in the UI, in points. */
+export const FONT_SIZES = [
+  { label: "Small", value: 14 },
+  { label: "Medium", value: 16 },
+  { label: "Large", value: 20 },
+] as const;
+
+/** The preset nearest to any stored size. */
+export function nearestFontSize(size: number): number {
+  return FONT_SIZES.reduce((best, s) =>
+    Math.abs(s.value - size) < Math.abs(best.value - size) ? s : best,
+  ).value;
+}
+
+export const CHART_STYLES: { value: ChartStyle; label: string }[] = [
+  { value: "Standard", label: "Standard chords" },
+  { value: "Number", label: "Nashville numbers" },
+  { value: "DoReMiFixed", label: "Do Re Mi (fixed)" },
+  { value: "DoReMiMovable", label: "Do Re Mi (movable)" },
+];
+
+export const FONT_FAMILIES: { value: FontFamily; label: string }[] = [
+  { value: "sansSerif", label: "Sans serif" },
+  { value: "serif", label: "Serif" },
+  { value: "monospace", label: "Monospace" },
+  { value: "handwriting", label: "Handwriting" },
+];
+
 export interface SetlistRowDto {
   songNumber: string;
   slug: string;
@@ -96,12 +133,17 @@ export interface OutputSpec {
   setlistName: string | null;
 }
 
+export type PendingReason = "needsMatch" | "noKey";
+
 export interface PlannedFile {
   index: number;
   row: number;
-  key: string;
+  /** Null for a placeholder (`pending` set). */
+  key: string | null;
+  /** The file name, or `NN - <Title>` for a placeholder. */
   fileName: string;
   exists: boolean;
+  pending: PendingReason | null;
 }
 
 export interface PlanPreview {
@@ -126,7 +168,10 @@ export interface Summary {
 
 /** Mirrors `batch::ProgressEvent` (`tag = "event", content = "data"`). */
 export type ProgressEvent =
-  | { event: "started"; data: { total: number; dir: string; files: string[] } }
+  | {
+      event: "started";
+      data: { total: number; dir: string; files: string[]; rows: number[] };
+    }
   | {
       event: "item";
       data: { index: number; status: ItemStatus; message: string | null };
@@ -146,11 +191,8 @@ export const api = {
   resolveSongNumber: (songNumber: string) =>
     invoke<SongView>("resolve_song_number", { songNumber }),
   defaultServiceDate: () => invoke<string>("default_service_date"),
-  previewPlan: (
-    rows: SetlistRowDto[],
-    output: OutputSpec,
-    defaults: ChartOptions,
-  ) => invoke<PlanPreview>("preview_plan", { rows, output, defaults }),
+  previewPlan: (rows: SetlistRowDto[], output: OutputSpec) =>
+    invoke<PlanPreview>("preview_plan", { rows, output }),
   downloadSetlist: (
     rows: SetlistRowDto[],
     output: OutputSpec,

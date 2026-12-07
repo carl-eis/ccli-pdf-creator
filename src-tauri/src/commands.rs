@@ -72,12 +72,32 @@ pub struct SongView {
     pub key_options: &'static [&'static str],
     /// Set when chord charts can't be downloaded for this song.
     pub chords_problem: Option<ApiError>,
+    /// The song's sections in order, so the user can check it's the right
+    /// song. Empty when SongSelect doesn't send lyrics.
+    pub lyrics: Vec<LyricSection>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricSection {
+    pub label: String,
+    pub lines: Vec<String>,
 }
 
 impl SongView {
     fn new(d: SongDetails, song_number: &str, slug: &str) -> Self {
         let default_key = keys::default_key(&d.default_key);
+        let lyrics = d
+            .lyrics
+            .iter()
+            .map(|p| LyricSection {
+                label: p.part_label.trim().to_owned(),
+                lines: p.lines(),
+            })
+            .filter(|s| !s.lines.is_empty())
+            .collect();
         Self {
+            lyrics,
             chords_problem: d.chords_problem(),
             title: d.title,
             slug: if d.slug.is_empty() {
@@ -131,11 +151,14 @@ pub fn default_service_date() -> String {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlannedFile {
+    /// Position in the preview list.
     pub index: usize,
     pub row: usize,
-    pub key: String,
+    pub key: Option<String>,
+    /// The file name, or `NN - <Title>` when `pending` is set.
     pub file_name: String,
     pub exists: bool,
+    pub pending: Option<batch::Pending>,
 }
 
 #[derive(Debug, Serialize)]
@@ -145,26 +168,29 @@ pub struct PlanPreview {
     pub files: Vec<PlannedFile>,
 }
 
+/// File names for the setlist as it stands. Rows that are not ready show as
+/// placeholders, so this only fails on a missing folder, a bad date or a key
+/// SongSelect does not offer.
 #[tauri::command]
 pub fn preview_plan(
     rows: Vec<SetlistRow>,
     output: OutputSpec,
-    defaults: ChartOptions,
 ) -> Result<PlanPreview, batch::PlanError> {
-    let plan = batch::build_plan(&rows, &output, &defaults)?;
+    let (dir, entries) = batch::preview(&rows, &output)?;
     Ok(PlanPreview {
-        dir: plan.dir.display().to_string(),
-        files: plan
-            .jobs
-            .iter()
-            .map(|j| PlannedFile {
-                index: j.index,
-                row: j.row,
-                key: j.key.clone(),
-                exists: naming::already_downloaded(&plan.path_of(j)),
-                file_name: j.file_name.clone(),
+        files: entries
+            .into_iter()
+            .enumerate()
+            .map(|(index, e)| PlannedFile {
+                index,
+                row: e.row,
+                key: e.key,
+                exists: e.pending.is_none() && naming::already_downloaded(&dir.join(&e.name)),
+                file_name: e.name,
+                pending: e.pending,
             })
             .collect(),
+        dir: dir.display().to_string(),
     })
 }
 

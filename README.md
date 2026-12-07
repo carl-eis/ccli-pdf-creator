@@ -77,18 +77,20 @@ trigger a rebuild and restart.
 
 ### First use
 
-1. Click **Log in** in the bar at the top. A SongSelect window opens. Sign in
+1. Click **Open SongSelect sign-in**. A SongSelect window opens. Sign in
    there and pick your organisation if asked. The window hides itself once
    you're signed in.
-2. Add songs. Type a CCLI number and click **Look up**, or type a name and
-   click **Search** to pick the right song from the results.
-3. Choose one or more keys per song. The song's default key is pre-selected
-   and marked with a dot.
-4. Set the chart options: chart type, columns, font and size. Use ⚙ on a song
-   to override them for that song only.
-5. Choose an output folder, the service date (defaults to next Sunday) and an
-   optional setlist name. The panel shows the exact file names that will be
-   written.
+2. Add songs with the box under the setlist. A CCLI number is looked up
+   straight away; a name opens a list of matches to pick the right song from.
+   Drag the grip on a row to reorder.
+3. Select a song to choose one or more keys. The original key is pre-selected
+   and underlined. Under **Chart for this song** you can give it its own
+   columns and text size.
+4. Open **Output & chart defaults** to set the chart style, columns, font and
+   size, the output folder, the service date (defaults to next Sunday) and an
+   optional setlist name. It lists the exact file names that will be written.
+5. Click **Download all** in the bar at the bottom. The moon/sun button next
+   to **Log out** switches between light and dark.
 
 ### Dev-only: download a sample setlist
 

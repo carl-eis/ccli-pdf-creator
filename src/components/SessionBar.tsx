@@ -1,11 +1,16 @@
+import type { Theme } from "../settings";
 import type { SessionState } from "../useSession";
+import { ThemeToggle } from "./Controls";
 
 interface Props {
   state: SessionState;
   loggingIn: boolean;
   onLogin: () => void;
   onLogout: () => void;
-  onRetry: () => void;
+  theme: Theme;
+  onToggleTheme: () => void;
+  /** Logging out mid-run would strand the download. */
+  logoutDisabled: boolean;
 }
 
 export function SessionBar({
@@ -13,54 +18,57 @@ export function SessionBar({
   loggingIn,
   onLogin,
   onLogout,
-  onRetry,
+  theme,
+  onToggleTheme,
+  logoutDisabled,
 }: Props) {
+  const signedIn = state.status === "signedIn";
   return (
     <section
-      className={`session-bar session-${state.status}`}
+      className={`session-bar${signedIn ? "" : " signed-out"}`}
       aria-label="SongSelect session"
     >
-      {state.status === "checking" && <span>Checking SongSelect login…</span>}
-
-      {state.status === "signedIn" && (
+      <div className="session-dot" />
+      {signedIn ? (
         <>
           <span>
             Signed in to SongSelect
-            {state.info.personName && <> as {state.info.personName}</>}
-            {state.info.orgName && <> ({state.info.orgName})</>}
-            {state.info.subscriptionLevel && (
-              <span className="muted"> · {state.info.subscriptionLevel}</span>
-            )}
-          </span>
-          <button onClick={onLogout}>Log out</button>
-        </>
-      )}
-
-      {state.status === "signedOut" && (
-        <>
-          <span>
-            {state.expired
-              ? "Your SongSelect session has expired. Log in again to continue."
-              : "Not signed in to SongSelect."}
-            {loggingIn && (
-              <span className="muted">
+            {state.info.personName && (
+              <>
                 {" "}
-                Finish signing in in the SongSelect window.
-              </span>
+                as <strong>{state.info.personName}</strong>
+              </>
             )}
           </span>
-          <button className="primary" onClick={onLogin}>
-            Log in
-          </button>
+          {state.info.orgName && (
+            <span className="muted">{state.info.orgName}</span>
+          )}
         </>
+      ) : (
+        <span>
+          {state.status === "checking"
+            ? "Checking SongSelect sign-in…"
+            : loggingIn
+              ? "Finish signing in in the SongSelect window."
+              : "Signed out of SongSelect"}
+        </span>
       )}
-
-      {state.status === "error" && (
-        <>
-          <span>Could not check the login: {state.message}</span>
-          <button onClick={onRetry}>Retry</button>
-          <button onClick={onLogin}>Open SongSelect</button>
-        </>
+      <div className="spacer" />
+      <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+      {signedIn ? (
+        <button
+          className="btn btn-ghost"
+          onClick={onLogout}
+          disabled={logoutDisabled}
+        >
+          Log out
+        </button>
+      ) : (
+        state.status !== "checking" && (
+          <button className="btn btn-ghost" onClick={onLogin}>
+            Sign in
+          </button>
+        )
       )}
     </section>
   );

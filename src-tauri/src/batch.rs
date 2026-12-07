@@ -94,34 +94,17 @@ pub fn build_plan(
     output: &OutputSpec,
     defaults: &ChartOptions,
 ) -> Result<Plan, PlanError> {
-    if output.base_dir.trim().is_empty() {
-        return Err(PlanError::NoFolder);
-    }
-    let date = naming::parse_date(&output.date).ok_or(PlanError::BadDate)?;
+    let dir = plan_dir(output)?;
     if rows.is_empty() {
         return Err(PlanError::Empty);
     }
-    let dir = naming::output_dir(
-        Path::new(output.base_dir.trim()),
-        date,
-        output.setlist_name.as_deref(),
-    );
     let mut jobs = Vec::new();
     for (r, row) in rows.iter().enumerate() {
         let human = r + 1;
-        if row.song_number.trim().is_empty() || row.slug.trim().is_empty() {
+        if !is_resolved(row) {
             return Err(PlanError::Unresolved(human));
         }
-        let mut row_keys: Vec<&'static str> = Vec::new();
-        for k in &row.keys {
-            let key = keys::normalize(k).ok_or_else(|| PlanError::BadKey {
-                row: human,
-                key: k.clone(),
-            })?;
-            if !row_keys.contains(&key) {
-                row_keys.push(key);
-            }
-        }
+        let row_keys = row_keys(row, human)?;
         if row_keys.is_empty() {
             return Err(PlanError::NoKeys(human));
         }
@@ -140,6 +123,102 @@ pub fn build_plan(
         }
     }
     Ok(Plan { dir, jobs })
+}
+
+fn plan_dir(output: &OutputSpec) -> Result<PathBuf, PlanError> {
+    if output.base_dir.trim().is_empty() {
+        return Err(PlanError::NoFolder);
+    }
+    let date = naming::parse_date(&output.date).ok_or(PlanError::BadDate)?;
+    Ok(naming::output_dir(
+        Path::new(output.base_dir.trim()),
+        date,
+        output.setlist_name.as_deref(),
+    ))
+}
+
+fn is_resolved(row: &SetlistRow) -> bool {
+    !row.song_number.trim().is_empty() && !row.slug.trim().is_empty()
+}
+
+/// The row's keys, normalized and de-duplicated, in the order given.
+fn row_keys(row: &SetlistRow, human: usize) -> Result<Vec<&'static str>, PlanError> {
+    let mut out: Vec<&'static str> = Vec::new();
+    for k in &row.keys {
+        let key = keys::normalize(k).ok_or_else(|| PlanError::BadKey {
+            row: human,
+            key: k.clone(),
+        })?;
+        if !out.contains(&key) {
+            out.push(key);
+        }
+    }
+    Ok(out)
+}
+
+/// Why a preview entry is not a file yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Pending {
+    /// The row still needs a SongSelect song.
+    NeedsMatch,
+    /// The row has a song but no key.
+    NoKey,
+}
+
+/// One line of the file preview: a planned file, or a placeholder for a row
+/// that is not ready yet, numbered exactly as the final plan will number it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreviewEntry {
+    pub row: usize,
+    /// `None` for placeholders.
+    pub key: Option<String>,
+    /// The file name, or `NN - <Title>` for a placeholder.
+    pub name: String,
+    pub pending: Option<Pending>,
+}
+
+/// Like [`build_plan`], but rows that are not ready become placeholders
+/// instead of errors, so the UI can show the whole running order.
+pub fn preview(
+    rows: &[SetlistRow],
+    output: &OutputSpec,
+) -> Result<(PathBuf, Vec<PreviewEntry>), PlanError> {
+    let dir = plan_dir(output)?;
+    let mut out = Vec::new();
+    for (r, row) in rows.iter().enumerate() {
+        let prefix = naming::number_prefix(r, rows.len(), 0, 1);
+        if !is_resolved(row) {
+            out.push(PreviewEntry {
+                row: r,
+                key: None,
+                name: format!("{prefix} - …"),
+                pending: Some(Pending::NeedsMatch),
+            });
+            continue;
+        }
+        let row_keys = row_keys(row, r + 1)?;
+        if row_keys.is_empty() {
+            let title = naming::sanitize_component(&row.title, naming::MAX_TITLE_CHARS)
+                .unwrap_or_else(|| "Untitled".to_owned());
+            out.push(PreviewEntry {
+                row: r,
+                key: None,
+                name: format!("{prefix} - {title}"),
+                pending: Some(Pending::NoKey),
+            });
+            continue;
+        }
+        for (k, key) in row_keys.iter().enumerate() {
+            out.push(PreviewEntry {
+                row: r,
+                key: Some((*key).to_owned()),
+                name: naming::file_name(r, rows.len(), k, row_keys.len(), &row.title, key),
+                pending: None,
+            });
+        }
+    }
+    Ok((dir, out))
 }
 
 // ---------------------------------------------------------------------------
@@ -177,6 +256,8 @@ pub enum ProgressEvent {
         dir: PathBuf,
         /// File names in job order, so the UI can label every item.
         files: Vec<String>,
+        /// The zero-based setlist row of each file, in job order.
+        rows: Vec<usize>,
     },
     Item {
         index: usize,
@@ -282,6 +363,7 @@ pub async fn run<C: SongSelect>(
         total: plan.jobs.len(),
         dir: plan.dir.clone(),
         files: plan.jobs.iter().map(|j| j.file_name.clone()).collect(),
+        rows: plan.jobs.iter().map(|j| j.row).collect(),
     });
 
     for job in &plan.jobs {
@@ -490,6 +572,35 @@ mod tests {
                 key: "A#".into()
             })
         );
+    }
+
+    #[test]
+    fn preview_keeps_unready_rows_in_place() {
+        let out = output(Path::new("/o"));
+        let rows = [
+            row("1", "a", "First", &["G", "A"]),
+            row("", "", "typed name", &[]),
+            row("3", "c", "Third: Live", &[]),
+        ];
+        let (_, entries) = preview(&rows, &out).unwrap();
+        let names: Vec<_> = entries
+            .iter()
+            .map(|e| (e.name.as_str(), e.pending))
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                ("01.1 - First (G).pdf", None),
+                ("01.2 - First (A).pdf", None),
+                ("02 - …", Some(Pending::NeedsMatch)),
+                ("03 - Third- Live", Some(Pending::NoKey)),
+            ]
+        );
+        assert_eq!(entries[1].key.as_deref(), Some("A"));
+        assert!(preview(&[], &out).unwrap().1.is_empty());
+        let mut nofolder = out.clone();
+        nofolder.base_dir = String::new();
+        assert_eq!(preview(&rows, &nofolder), Err(PlanError::NoFolder));
     }
 
     // ----- run
