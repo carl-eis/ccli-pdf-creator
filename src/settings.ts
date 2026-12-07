@@ -1,16 +1,25 @@
 // Persisted preferences (tauri-plugin-store): last output folder and the
 // global chart defaults.
 import { load, type Store } from "@tauri-apps/plugin-store";
-import { DEFAULT_CHART_OPTIONS, type ChartOptions } from "./api";
+import {
+  DEFAULT_CHART_OPTIONS,
+  nearestFontSize,
+  type ChartOptions,
+} from "./api";
+
+export type Theme = "light" | "dark";
 
 export interface Settings {
   outputFolder: string;
   chartDefaults: ChartOptions;
+  /** Null: follow the system. */
+  theme: Theme | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   outputFolder: "",
   chartDefaults: DEFAULT_CHART_OPTIONS,
+  theme: null,
 };
 
 const FILE = "settings.json";
@@ -42,11 +51,13 @@ export function sanitizeSettings(
       )
         ? (c.fontFamily as ChartOptions["fontFamily"])
         : d.fontFamily,
+      // Snap to the sizes the UI offers (older versions allowed any size).
       fontSize:
         typeof c.fontSize === "number" && c.fontSize >= 8 && c.fontSize <= 32
-          ? c.fontSize
+          ? nearestFontSize(c.fontSize)
           : d.fontSize,
     },
+    theme: raw.theme === "light" || raw.theme === "dark" ? raw.theme : null,
   };
 }
 
@@ -56,6 +67,7 @@ export async function loadSettings(): Promise<Settings> {
     return sanitizeSettings({
       outputFolder: await s.get("outputFolder"),
       chartDefaults: await s.get("chartDefaults"),
+      theme: await s.get("theme"),
     });
   } catch {
     return DEFAULT_SETTINGS;

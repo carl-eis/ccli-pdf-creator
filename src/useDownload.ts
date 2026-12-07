@@ -62,5 +62,8 @@ export function useDownload(onFinished?: (run: RunState) => void) {
 
   const dismiss = useCallback(() => setVisible(false), []);
 
-  return { run, visible, running, start, again, cancel, dismiss };
+  /** Give up on a paused run; it stays on screen as finished. */
+  const stopHere = useCallback(() => dispatch({ type: "stopHere" }), []);
+
+  return { run, visible, running, start, again, cancel, dismiss, stopHere };
 }

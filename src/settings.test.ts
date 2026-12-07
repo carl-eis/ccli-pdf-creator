@@ -21,8 +21,22 @@ describe("sanitizeSettings", () => {
       fontSize: 20,
     };
     expect(
-      sanitizeSettings({ outputFolder: "D:/Charts", chartDefaults }),
-    ).toEqual({ outputFolder: "D:/Charts", chartDefaults });
+      sanitizeSettings({
+        outputFolder: "D:/Charts",
+        chartDefaults,
+        theme: "dark",
+      }),
+    ).toEqual({ outputFolder: "D:/Charts", chartDefaults, theme: "dark" });
     expect(DEFAULT_CHART_OPTIONS.fontSize).toBe(16);
+  });
+
+  it("snaps old font sizes to the offered presets", () => {
+    const s = sanitizeSettings({ chartDefaults: { fontSize: 18 } });
+    expect([16, 20]).toContain(s.chartDefaults.fontSize);
+    expect(
+      sanitizeSettings({ chartDefaults: { fontSize: 13 } }).chartDefaults
+        .fontSize,
+    ).toBe(14);
+    expect(sanitizeSettings({ theme: "purple" }).theme).toBeNull();
   });
 });

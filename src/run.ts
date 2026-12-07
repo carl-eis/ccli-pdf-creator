@@ -4,6 +4,8 @@ import type { Row } from "./setlist";
 
 export interface RunItem {
   fileName: string;
+  /** Zero-based setlist row. */
+  row: number;
   status: ItemStatus;
   message: string | null;
 }
@@ -25,6 +27,8 @@ export type RunAction =
   | { type: "start" }
   | { type: "event"; event: ProgressEvent }
   | { type: "cancelling" }
+  /** The user chose not to continue after a pause. */
+  | { type: "stopHere" }
   | { type: "finished"; summary: Summary }
   | { type: "failed"; error: string };
 
@@ -44,6 +48,8 @@ export function runReducer(state: RunState, action: RunAction): RunState {
       return INITIAL_RUN;
     case "cancelling":
       return { ...state, cancelling: true };
+    case "stopHere":
+      return { ...state, paused: null };
     case "failed":
       return {
         ...state,
@@ -71,8 +77,9 @@ function applyEvent(state: RunState, e: ProgressEvent): RunState {
       return {
         ...state,
         dir: e.data.dir,
-        items: e.data.files.map((fileName) => ({
+        items: e.data.files.map((fileName, i) => ({
           fileName,
+          row: e.data.rows?.[i] ?? -1,
           status: "queued",
           message: null,
         })),
@@ -125,4 +132,20 @@ export function chordWarnings(
         ]
       : [],
   );
+}
+
+export type RowRunLabel =
+  "Queued" | "Downloading" | "Saved" | "Skipped" | "Failed" | "Not run";
+
+/** One word for how a setlist row fared in the run, if it was in it. */
+export function rowRunLabel(run: RunState, row: number): RowRunLabel | null {
+  const its = run.items.filter((i) => i.row === row);
+  if (its.length === 0) return null;
+  const has = (s: ItemStatus) => its.some((i) => i.status === s);
+  if (has("downloading")) return "Downloading";
+  if (has("failed")) return "Failed";
+  if (has("queued"))
+    return run.phase === "finished" && !run.paused ? "Not run" : "Queued";
+  if (its.every((i) => i.status === "skipped")) return "Skipped";
+  return "Saved";
 }

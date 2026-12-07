@@ -131,11 +131,14 @@ pub fn default_service_date() -> String {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlannedFile {
+    /// Position in the preview list.
     pub index: usize,
     pub row: usize,
-    pub key: String,
+    pub key: Option<String>,
+    /// The file name, or `NN - <Title>` when `pending` is set.
     pub file_name: String,
     pub exists: bool,
+    pub pending: Option<batch::Pending>,
 }
 
 #[derive(Debug, Serialize)]
@@ -145,26 +148,29 @@ pub struct PlanPreview {
     pub files: Vec<PlannedFile>,
 }
 
+/// File names for the setlist as it stands. Rows that are not ready show as
+/// placeholders, so this only fails on a missing folder, a bad date or a key
+/// SongSelect does not offer.
 #[tauri::command]
 pub fn preview_plan(
     rows: Vec<SetlistRow>,
     output: OutputSpec,
-    defaults: ChartOptions,
 ) -> Result<PlanPreview, batch::PlanError> {
-    let plan = batch::build_plan(&rows, &output, &defaults)?;
+    let (dir, entries) = batch::preview(&rows, &output)?;
     Ok(PlanPreview {
-        dir: plan.dir.display().to_string(),
-        files: plan
-            .jobs
-            .iter()
-            .map(|j| PlannedFile {
-                index: j.index,
-                row: j.row,
-                key: j.key.clone(),
-                exists: naming::already_downloaded(&plan.path_of(j)),
-                file_name: j.file_name.clone(),
+        files: entries
+            .into_iter()
+            .enumerate()
+            .map(|(index, e)| PlannedFile {
+                index,
+                row: e.row,
+                key: e.key,
+                exists: e.pending.is_none() && naming::already_downloaded(&dir.join(&e.name)),
+                file_name: e.name,
+                pending: e.pending,
             })
             .collect(),
+        dir: dir.display().to_string(),
     })
 }
 

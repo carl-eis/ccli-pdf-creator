@@ -4,6 +4,7 @@ import {
   chordWarnings,
   completedCount,
   INITIAL_RUN,
+  rowRunLabel,
   runReducer,
   summaryText,
   type RunState,
@@ -34,6 +35,7 @@ const started: ProgressEvent = {
     total: 3,
     dir: "/out/2026-12-13",
     files: ["01 - A (G).pdf", "02.1 - B (A).pdf", "02.2 - B (Bb).pdf"],
+    rows: [0, 1, 1],
   },
 };
 
@@ -106,6 +108,45 @@ describe("runReducer", () => {
       { type: "start" },
     );
     expect(s).toEqual(INITIAL_RUN);
+  });
+});
+
+describe("rowRunLabel", () => {
+  it("sums up each row's files", () => {
+    let s = play([
+      started,
+      { event: "item", data: { index: 0, status: "skipped", message: null } },
+      { event: "item", data: { index: 1, status: "done", message: null } },
+      {
+        event: "item",
+        data: { index: 2, status: "downloading", message: null },
+      },
+    ]);
+    expect(rowRunLabel(s, 0)).toBe("Skipped");
+    expect(rowRunLabel(s, 1)).toBe("Downloading");
+    expect(rowRunLabel(s, 5)).toBeNull();
+    s = runReducer(s, {
+      type: "event",
+      event: {
+        event: "item",
+        data: { index: 2, status: "queued", message: null },
+      },
+    });
+    expect(rowRunLabel(s, 1)).toBe("Queued");
+    s = runReducer(s, { type: "finished", summary: summary({ notRun: 1 }) });
+    expect(rowRunLabel(s, 1)).toBe("Not run");
+  });
+
+  it("stopping after a pause clears it", () => {
+    const reason = { kind: "rateLimited" as const, message: "slow down" };
+    const s = runReducer(
+      runReducer(play([started]), {
+        type: "finished",
+        summary: summary({ stopped: reason }),
+      }),
+      { type: "stopHere" },
+    );
+    expect(s.paused).toBeNull();
   });
 });
 
