@@ -1,0 +1,184 @@
+# 03 — Implementation Plan
+
+_Status: drafted 2026-12-07 after the requirements interview. Builds on `01-app-investigation.md` (goals, account-safety rules) and `02-songselect-endpoints.md` (API reference)._
+
+---
+
+## 1. Finalised requirements (interview decisions)
+
+| Topic | Decision |
+| --- | --- |
+| Users | **The user's worship team**: a few musicians, each with their own SongSelect login. |
+| Platforms | **Windows + macOS**. Linux is not targeted, though nothing should block it. |
+| Stack | Tauri 2, Rust backend, React 19 + TypeScript + Vite frontend (unchanged from `01`). |
+| HTTP layer | **In-webview fetch.** All SongSelect requests run as `fetch()` inside a Tauri webview sitting on `songselect.ccli.com`. Rust doesn't send HTTP to SongSelect itself; it orchestrates, throttles and writes files. (Replaces the reqwest + cookie-lift approach in `01` and `02`.) |
+| Login | The user signs in on SongSelect's own pages inside that webview. **The session persists** across launches in the webview's own profile, and `user/Ping` on launch decides whether to show the login. |
+| Song lookup | Each row is a **song name** (resolved via `GetSongSearchResults`, then the user picks the exact match) **or a CCLI number** (no picker needed). |
+| Setlist entry | **Form rows only** in v1: add, remove, drag to reorder, and set one or more keys per row. |
+| Keys | The picker **mirrors the key strings SongSelect accepts** (recorded in Phase 1). It defaults to `GetSongDetails.defaultKey[0]`. |
+| Chart options | **Columns (1/2), font family/size, style variants**. There's a global default plus an optional per-song override. |
+| File naming | `NN - <Title> (<Key>).pdf`. When a row has several keys: `NN.1 - <Title> (<Key1>).pdf`, `NN.2 - <Title> (<Key2>).pdf`. |
+| Output folder | `<chosen folder>/<YYYY-MM-DD>[ - <optional setlist name>]/`. The date defaults to next Sunday and can be edited. |
+| Existing files | **Skip existing** (also makes "retry failed" cheap). |
+| Extra outputs | None in v1: no combined PDF and no lyrics or lead sheets. |
+| ToS | **Risk accepted** for personal/team use with the team's own subscriptions. Not a gate. The account-safety rules in `01` (Caveat 3) still apply in full. |
+| Distribution | **Unsigned GitHub Releases** built by CI. Signing and auto-update come in a final, optional phase. |
+
+### Deferred (backlog, not in this plan's core phases)
+Paste-a-list parsing · save/load setlists · Planning Center import · combined setlist PDF · lyrics/lead-sheet downloads.
+
+---
+
+## 2. Newly confirmed: song search endpoint
+
+Sources: `docs/song-search.txt` (response) and `docs/song-search-curl.txt` (full request).
+
+```
+POST https://songselect.ccli.com/api/GetSongSearchResults          ✅ confirmed (curl --data-raw)
+content-type: multipart/form-data
+fields: numPerPage=10, search=<text>, page=1, expandToAllSongs=false, cat=all
+headers: origin: https://songselect.ccli.com
+         referer: https://songselect.ccli.com/search/results?search=<urlencoded>&cat=all
+         requestverificationtoken: <antiforgery token>   + the usual cookies / sec-* headers
+```
+It uses the same request shape as `GetLyricVideoSearchResults` (`02` §6): multipart, antiforgery token and same-origin `origin`/`referer`. In the bridge, `fetch` + `FormData` produces the multipart body, and the browser supplies cookies and `sec-*` headers.
+
+Response envelope `payload` → `numResults`, `page`, `numPerPage`, `availableFilters[]`, `items[]`. Each item has:
+
+| Field | Use |
+| --- | --- |
+| `title`, `songNumber`, `slug` | Display + the IDs for the details and PDF calls (the slug also builds the referer). |
+| `authors[]` (strings) | Telling apart songs that share a title. |
+| `productExists.chords` | Hide results, or mark them unavailable, when there's no chord sheet. |
+| `rank`, `soundSample.audioUrl` | Optional extras (a preview button could come later). |
+
+`availableFilters` contains `songcontent` → `ChordSheet`, which may let us filter server-side to songs that have chord charts (to be investigated). Add this section to `02` in Phase 1.
+
+---
+
+## 3. Architecture
+
+```
+┌──────────────────────── Tauri app ────────────────────────┐
+│ Main window (React 19 + TS)                               │
+│   Session bar · Setlist rows · Resolve picker ·           │
+│   Chart options · Output · Progress/summary               │
+│        │ invoke() / Channel<ProgressEvent>                │
+│ Rust core                                                 │
+│   session::  login state, Ping, show/hide session window  │
+│   bridge::   request → session webview (eval JS),         │
+│              response ← IPC callback (nonce-correlated)   │
+│   api::      typed SongSelect calls + envelope parsing    │
+│   throttle:: single-flight queue, jittered delay, backoff │
+│   batch::    plan → details → PDFs → files, events        │
+│   naming::   numbering, sanitising, folder, skip-existing │
+│   settings:: tauri-plugin-store (folder, chart defaults)  │
+│        │ webview.eval(js)          ▲ invoke('bridge_reply')│
+│ Session webview window ── https://songselect.ccli.com ────┘
+│   (visible for login, hidden otherwise; persistent profile)
+```
+
+### The bridge (the core idea)
+1. Rust builds a request `{id: nonce, method, path, query, form?, referrer, wantBytes}` and calls `eval()` on the session webview with a small bundled helper `window.__ccliBridge.run(req)`, injected as an initialization script.
+2. The helper runs `fetch()` with `credentials: 'include'` and `referrer: <same-origin page>`. For POSTs it adds the `requestverificationtoken` header (read from the page, see Phase 1). The browser supplies the cookies, UA, client hints and Cloudflare state itself.
+3. The result comes back through **one narrowly scoped IPC command**, `bridge_reply(id, status, contentType, body)`. JSON is sent as text and PDFs as base64.
+4. Rust matches replies to `id`, ignores unknown or duplicate ids, and applies timeouts.
+
+**Security:** IPC from a remote origin needs a Tauri capability with `remote.urls = ["https://songselect.ccli.com/*"]`. That capability grants **only** `bridge_reply`: no fs, shell or other plugins. Rust treats every reply as untrusted input (size limits, PDF magic-byte check, nonce match).
+
+### Account-safety rules (from `01`, enforced in `throttle::`)
+- Strictly one in-flight request. Each gap between requests is a random 2–5 s, with a floor that can't be configured lower.
+- On `401`, `403`, `429`, a Cloudflare interstitial (HTML where JSON or a PDF was expected), or `isSuccess:false` with an auth message: **pause the batch, `Ping`, and show the problem to the user**. Never retry automatically more than once.
+- Run `Ping` before each batch. A single session is reused for the whole run.
+
+---
+
+## 4. Phases
+
+Each phase ends with a working, committed state. Tick the boxes as we go.
+
+### Phase 0 — Housekeeping & scaffold
+- [x] Add `.gitignore` (build output, `.env*`, `*.har`, `*.raw.txt`, `docs/captures/raw/`, `.playwright-cli/`). The existing `docs/*.txt` captures were **redacted** (cookies, antiforgery tokens, JWTs, signed asset URLs → `<REDACTED>`), so they can be committed as reference and fixtures. **Convention:** save new raw captures as `*.raw.txt` or `*.har`, and redact them before renaming or committing.
+- [ ] Scaffold Tauri 2 + React 19 + TS + Vite (`create-tauri-app`) at the repo root (`src/` and `src-tauri/`).
+- [ ] Tooling: pnpm or npm (pick one), ESLint + Prettier, `cargo fmt` + `clippy`, Vitest, `cargo test`.
+- [ ] GitHub Actions CI: lint + test on Windows and macOS (builds come in Phase 5).
+- [ ] Decide the default branch name (the repo is on `master`, and `main` is expected for PRs) and align it.
+
+**Exit:** `npm run tauri dev` opens an empty window on Windows and macOS, and CI is green.
+
+### Phase 1 — Bridge spike & API confirmation (highest risk first)
+- [ ] Session window: open `https://songselect.ccli.com`, persistent data dir (Windows `data_directory`; macOS check `data_store_identifier` or the default persistent store). Confirm the login survives an app restart on **both** OSes.
+- [ ] Initialization script + `bridge_reply` remote capability; Rust `bridge::request()` with nonce correlation and a timeout.
+- [ ] Through the bridge: `user/Ping` → `GetSongDetails` → `GetSongChordsPdf` writes a valid PDF to disk.
+- [ ] `GetSongSearchResults` (POST + antiforgery, confirmed in §2) through the bridge: find where the token comes from (hidden `__RequestVerificationToken` input, meta tag, or the page's JS state) and how long it lasts.
+- [ ] Record **accepted key strings**: flats vs sharps (`Bb`/`A#`), minors (`Em`?), and what the site's key dropdown offers.
+- [ ] Record **`style` values** and any capo or Nashville parameters from the chord-sheet view's options UI. Also check whether `columns` accepts only 1 or 2.
+- [ ] Check whether `slug` is required on `GetSongDetails`, and the PDF response's `content-type`.
+- [ ] Detect logged-in vs logged-out (Ping response, or redirect to `profile.ccli.com`) to drive the show/hide of the session window.
+- [ ] Update `02-songselect-endpoints.md` with all of the above (search section; mark the reqwest approach as superseded).
+
+**Exit:** the steps above work on Windows and macOS from a dev build, and `02` is complete. **If in-webview fetch can't be made to work**, fall back to reqwest + cookie lift (the `01`/`02` design) and record why.
+
+### Phase 2 — Rust core
+- [ ] `api::` typed models (serde) for the envelope, search items, song details and products. Map errors to `ApiError { SessionExpired, Challenged, NotAuthorized(product), RateLimited, NotFound, Network, Unexpected }`.
+- [ ] `throttle::` single-flight queue with jitter and backoff. Unit-test it with a fake clock.
+- [ ] `naming::`
+  - Number padding: 2 digits (3 if more than 99 rows). Multi-key rows get `NN.k` (k from 1).
+  - Title sanitising for Windows and macOS (`<>:"/\|?*`, trailing dots and spaces, reserved names such as `CON`), with a length cap.
+  - Folder: `YYYY-MM-DD` + optional ` - <name>`. Next-Sunday default.
+  - Skip-existing check.
+- [ ] `batch::` builds the plan from resolved rows, runs `Ping`, then for each row calls details (authorization check, default key) and then the PDF for each key, emitting `ProgressEvent { item, status, message }`. It supports cancel and pause-on-challenge.
+- [ ] Unit tests: naming and sanitising, envelope parsing (fixtures from the captures, **redacted**), key normalisation, plan building.
+
+**Exit:** `cargo test` is green, and a dev-only command downloads a hard-coded 3-song setlist into a dated folder.
+
+### Phase 3 — UI: session, setlist, resolve, options
+- [ ] **Session bar:** logged-in state (org/person name if shown), "Log in" / "Log out", and an expired-session prompt.
+- [ ] **Setlist form:** rows of `{ input: name | CCLI#, keys[] }`. Add, remove, drag-reorder (`@dnd-kit`). An input of digits only means a CCLI number.
+- [ ] **Resolve step:** name rows open a picker (title, authors, chord availability, "load more" paging). Once a match is chosen, the row shows `Title (#number)`. Number rows auto-resolve through `GetSongDetails`. Resolving gets the default key and pre-selects it.
+- [ ] **Key picker:** multi-select from the key list confirmed in Phase 1, with the default key marked.
+- [ ] **Chart options:** global columns, font family, font size and style, plus a per-row override popover. Build the `css` parameter in Rust from typed options (no raw CSS from the UI).
+- [ ] **Output:** folder picker (`tauri-plugin-dialog`), service date (defaults to next Sunday), optional setlist name, and a live preview of the folder and file names.
+- [ ] Persist the last folder and chart defaults (`tauri-plugin-store`).
+
+**Exit:** a user can log in, build and resolve a 5-song setlist with several keys, and see the exact file names that will be written.
+
+### Phase 4 — Batch run, progress, recovery
+- [ ] "Download all" button, enabled only when every row is resolved and has at least one key.
+- [ ] Progress view fed by a `Channel`: per-item state (queued, downloading, done, skipped, failed) with an overall bar.
+- [ ] Cancel. Automatic pause on challenge or expired session, with "log in and continue".
+- [ ] Summary: counts, failed items with reasons, **"Retry failed"** (skip-existing makes this safe), and "Open folder".
+- [ ] Warn up front when `products.chords.authorized` is false or `exceededMaxUniqueSongCount` is true.
+- [ ] Manual QA pass on Windows and macOS with a real setlist.
+
+**Exit:** a real Sunday setlist downloads end to end on both OSes, and the failure paths have been checked: kill the session mid-run, use a bad CCLI number, and pick an unauthorized product.
+
+### Phase 5 — Packaging & team release (unsigned)
+- [ ] `tauri-apps/tauri-action` workflow on tag push builds Windows (`.msi` + NSIS `.exe`) and macOS (universal `.dmg`) and attaches them to a draft GitHub Release.
+- [ ] App icon, product name and version taken from a single source.
+- [ ] `README` for the team: install, the SmartScreen "More info → Run anyway" and macOS "right-click → Open" / `xattr` steps, how to log in, and the basic workflow.
+- [ ] Release v0.1.0.
+
+**Exit:** a team member installs from the Release on a clean machine and downloads a setlist.
+
+### Phase 6 — Optional: signing & auto-update
+- [ ] Apple Developer ID signing + notarization in CI.
+- [ ] Windows code signing (OV certificate or Azure Trusted Signing).
+- [ ] `tauri-plugin-updater` with signed update manifests on GitHub Releases.
+
+### Backlog (after v1)
+Paste-a-list parser · save/load named setlists · Planning Center Services import · combined setlist PDF · lyrics/lead-sheet downloads · sound-sample preview in the picker.
+
+---
+
+## 5. Risks & mitigations
+
+| Risk | Mitigation |
+| --- | --- |
+| Remote-origin IPC is a security surface | One command only, nonce-checked, size-limited, validated in Rust; no other permissions for that origin. |
+| Persistent sessions behave differently on WebView2 and WKWebView | Phase 1 tests restart persistence on both OSes before any UI work. |
+| Antiforgery token source or lifetime is unclear | Phase 1 investigation. The bridge re-reads the token from the page on a 400 or 403 before giving up. |
+| SongSelect changes endpoints | Typed parsing with clear "unexpected response" errors. Captures are kept (redacted) as test fixtures. |
+| Account flagged for automation | Single-flight requests, human pacing, stop-on-challenge, and a real browser session (`01` Caveat 3). |
+| Secrets in the repo | Raw captures gitignored from Phase 0. Fixtures redacted. No cookies are ever logged. |
+| Unsigned builds put off the team | README walkthrough now, Phase 6 later. |

@@ -35,6 +35,16 @@ A desktop app that helps worship team musicians download chord chart PDFs from C
   - Tauri 2 has recently added APIs for reading webview cookies. Prototype this first and check the exact API in the current Tauri version.
 - **Fallback:** save credentials with the `keyring` crate and script the login. This is more brittle.
 
+### Caveat 3 — Bot detection & account safety
+- We are a **legitimate, paying customer** using a **low-usage convenience tool**. The goal is not to defeat bot detection but to stay **indistinguishable from the user's own normal browser**, so the account is never flagged as a scraper or banned.
+- Rules that keep the app looking like a real, logged-in human:
+  - **Reuse the user's real session** — log in through SongSelect's own page (webview), then replay those exact cookies (including `cf_clearance` and the affinity/routing cookies) rather than scripting a fresh login.
+  - **Send genuine browser headers** — a real `User-Agent`, the `sec-ch-ua*` and `sec-fetch-*` client hints, and a same-origin `referer`/`origin`, matching what a real browser sends (captured in `docs/02-songselect-endpoints.md`).
+  - **One request at a time, at human pace** — no parallel downloads, no bursts, no retry storms.
+  - **Keep the session warm instead of re-creating it** — hold one cookie jar + antiforgery token across the whole setlist; only re-authenticate when `user/Ping` shows the session is dead.
+  - **Stop, don't hammer** — if requests start coming back challenged (Cloudflare interstitial, missing/expired `cf_clearance`, `4xx`/`429`), surface it to the user and pause rather than retrying into a ban.
+- Design goal to carry through every request: behave exactly like the user browsing SongSelect manually, just automated one download at a time.
+
 ## Proposed architecture
 
 ```
