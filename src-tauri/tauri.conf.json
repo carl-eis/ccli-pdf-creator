@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "CCLI Downloader",
-  "version": "0.1.0",
+  "version": "../package.json",
   "identifier": "com.ccli-downloader.app",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -26,12 +26,25 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "CCLI Downloader",
+    "category": "Utility",
+    "shortDescription": "Batch chord-chart downloader for CCLI SongSelect",
+    "longDescription": "Downloads a whole setlist of SongSelect chord charts, in the chosen keys, into a dated folder numbered in setlist order. Uses your own SongSelect login.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "10.15"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
   }
 }
