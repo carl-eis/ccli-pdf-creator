@@ -6,13 +6,14 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Runtime, State};
+use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::api::ApiError;
 use crate::api::chart::ChartOptions;
 use crate::api::client::{self, BridgeClient, SongSelect};
 use crate::api::{SearchPage, SongDetails};
 use crate::batch::{self, OutputSpec, ProgressEvent, SetlistRow, Summary};
+use crate::db::{self, CachedSong, Db, DbError, Level, SavedItem, SetlistInput, SetlistSummary};
 use crate::keys;
 use crate::naming;
 use crate::throttle::CancelToken;
@@ -73,8 +74,12 @@ pub struct SongView {
     /// Set when chord charts can't be downloaded for this song.
     pub chords_problem: Option<ApiError>,
     /// The song's sections in order, so the user can check it's the right
-    /// song. Empty when SongSelect doesn't send lyrics.
+    /// song. Empty when SongSelect doesn't send lyrics, and always empty for
+    /// a song served from the cache (lyrics are never stored).
     pub lyrics: Vec<LyricSection>,
+    /// Set (ms since the epoch) when these facts came from the local cache
+    /// rather than SongSelect just now.
+    pub cached_at: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -113,20 +118,66 @@ impl SongView {
             authors: d.authors.into_iter().map(|a| a.label).collect(),
             default_key,
             key_options: keys::keys_for(Some(default_key)),
+            cached_at: None,
+        }
+    }
+
+    /// From cached facts: no lyrics, and the chord-chart check is left to
+    /// the download, which always asks SongSelect first.
+    fn from_cache(c: CachedSong) -> Self {
+        let default_key = keys::default_key(&[c.default_key]);
+        Self {
+            title: c.title,
+            slug: c.slug,
+            song_number: c.ccli_number,
+            authors: c.authors,
+            default_key,
+            key_options: keys::keys_for(Some(default_key)),
+            chords_problem: None,
+            lyrics: Vec::new(),
+            cached_at: Some(c.fetched_at),
+        }
+    }
+
+    fn to_cache(&self) -> CachedSong {
+        CachedSong {
+            ccli_number: self.song_number.clone(),
+            title: self.title.clone(),
+            slug: self.slug.clone(),
+            authors: self.authors.clone(),
+            default_key: self.default_key.to_owned(),
+            fetched_at: db::now_ms(),
         }
     }
 }
 
+/// Remember a song's facts after a live lookup.
+fn remember<R: Runtime>(app: &AppHandle<R>, view: &SongView) {
+    if let Some(db) = app.try_state::<Db>()
+        && let Err(e) = db.put_song(&view.to_cache())
+    {
+        let _ = db.log(
+            Level::Warn,
+            "cache",
+            &format!("Couldn't cache song facts: {e}"),
+        );
+    }
+}
+
+/// Always asks SongSelect (it's also the "Refresh" for cached facts), then
+/// updates the cache.
 #[tauri::command]
 pub async fn get_song<R: Runtime>(
     app: AppHandle<R>,
     song_number: String,
     slug: String,
 ) -> Result<SongView, ApiError> {
-    let d = BridgeClient::new(app)
+    let d = BridgeClient::new(app.clone())
         .song_details(&song_number, &slug)
         .await?;
-    Ok(SongView::new(d, &song_number, &slug))
+    let view = SongView::new(d, &song_number, &slug);
+    remember(&app, &view);
+    Ok(view)
 }
 
 /// The song's chord chart as SongSelect's HTML, for the lyrics pane's
@@ -144,15 +195,106 @@ pub async fn get_chord_chart<R: Runtime>(
 }
 
 /// Resolve a CCLI number: search for it (for the slug), then get details.
+/// A cached slug saves the search; the details are always live, for the
+/// lyrics and the chord-chart check.
 #[tauri::command]
 pub async fn resolve_song_number<R: Runtime>(
     app: AppHandle<R>,
     song_number: String,
 ) -> Result<SongView, ApiError> {
-    let c = BridgeClient::new(app);
-    let item = client::resolve_number(&c, &song_number).await?;
-    let d = c.song_details(&item.song_number, &item.slug).await?;
-    Ok(SongView::new(d, &item.song_number, &item.slug))
+    let number = song_number.trim();
+    let cached = app
+        .try_state::<Db>()
+        .and_then(|db| db.cached_song(number).ok().flatten());
+    let c = BridgeClient::new(app.clone());
+    let (number, slug) = match cached {
+        Some(s) => {
+            db::log(
+                &app,
+                Level::Info,
+                "cache",
+                &format!("CCLI #{number}: slug from cache, search skipped"),
+            );
+            (s.ccli_number, s.slug)
+        }
+        None => {
+            let item = client::resolve_number(&c, number).await?;
+            (item.song_number, item.slug)
+        }
+    };
+    let d = c.song_details(&number, &slug).await?;
+    let view = SongView::new(d, &number, &slug);
+    remember(&app, &view);
+    Ok(view)
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoadedItem {
+    #[serde(flatten)]
+    pub item: SavedItem,
+    /// The song's cached facts, so the row needs no request; null if the
+    /// song isn't cached (the UI looks it up) or the row was unmatched.
+    pub song: Option<SongView>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoadedSetlist {
+    #[serde(flatten)]
+    pub summary: SetlistSummary,
+    pub items: Vec<LoadedItem>,
+}
+
+#[tauri::command]
+pub fn save_setlist(db: State<'_, Db>, setlist: SetlistInput) -> Result<SetlistSummary, DbError> {
+    let id = db.save_setlist(&setlist)?;
+    let _ = db.log(
+        Level::Info,
+        "setlists",
+        &format!(
+            "Saved set list #{id} ({} {})",
+            setlist.items.len(),
+            if setlist.items.len() == 1 {
+                "song"
+            } else {
+                "songs"
+            }
+        ),
+    );
+    db.list_setlists()?
+        .into_iter()
+        .find(|l| l.id == id)
+        .ok_or_else(|| DbError::Invalid("the saved set list vanished".into()))
+}
+
+/// A saved set list, with each song's cached facts. Makes no requests.
+#[tauri::command]
+pub fn load_setlist(db: State<'_, Db>, id: i64) -> Result<LoadedSetlist, DbError> {
+    let (summary, items) = db
+        .load_setlist(id)?
+        .ok_or_else(|| DbError::Invalid("that set list no longer exists".into()))?;
+    let items: Vec<LoadedItem> = items
+        .into_iter()
+        .map(|item| {
+            let song = item
+                .song_number
+                .as_deref()
+                .and_then(|n| db.cached_song(n).ok().flatten())
+                .map(SongView::from_cache);
+            LoadedItem { item, song }
+        })
+        .collect();
+    let cached = items.iter().filter(|i| i.song.is_some()).count();
+    let _ = db.log(
+        Level::Info,
+        "setlists",
+        &format!(
+            "Loaded set list #{id}: {cached} of {} songs from cache",
+            items.len()
+        ),
+    );
+    Ok(LoadedSetlist { summary, items })
 }
 
 #[tauri::command]
@@ -229,12 +371,33 @@ pub async fn download_setlist<R: Runtime>(
         t
     };
     *last.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(plan.dir.clone());
-    let client = BridgeClient::for_batch(app, token.clone());
+    db::log(
+        &app,
+        Level::Info,
+        "download",
+        &format!("Download started: {} files", plan.jobs.len()),
+    );
+    let client = BridgeClient::for_batch(app.clone(), token.clone());
     let summary = batch::run(&client, &plan, &token, |e| {
         let _ = on_event.send(e);
     })
     .await;
     *active.0.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    let (level, how) = match (&summary.stopped, summary.cancelled) {
+        (Some(e), _) => (Level::Warn, format!("stopped: {e}")),
+        (None, true) => (Level::Info, "cancelled".to_owned()),
+        (None, false) if summary.failed > 0 => (Level::Warn, "finished".to_owned()),
+        _ => (Level::Info, "finished".to_owned()),
+    };
+    db::log(
+        &app,
+        level,
+        "download",
+        &format!(
+            "Download {how}: {} saved, {} already there, {} failed, {} not run",
+            summary.done, summary.skipped, summary.failed, summary.not_run
+        ),
+    );
     Ok(summary)
 }
 
@@ -268,7 +431,6 @@ pub fn open_output_folder<R: Runtime>(
 
 /// Dev-only sample: a hard-coded 3-song setlist into `Downloads/ccli-dev`.
 fn dev_sample<R: Runtime>(app: &AppHandle<R>) -> Result<(Vec<SetlistRow>, OutputSpec), String> {
-    use tauri::Manager;
     let base = app
         .path()
         .download_dir()

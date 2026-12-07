@@ -45,8 +45,8 @@ once in Terminal:
 xattr -dr com.apple.quarantine "/Applications/CCLI Downloader.app"
 ```
 
-**Updating:** install the new version over the old one. Your sign-in, folder
-and chart settings are kept. Your version is shown at the bottom of
+**Updating:** install the new version over the old one. Your sign-in, folder,
+chart settings and saved set lists are kept. Your version is shown at the bottom of
 **Output & chart defaults**.
 
 ## Using it
@@ -68,6 +68,14 @@ and chart settings are kept. Your version is shown at the bottom of
    out. It lists the exact files that will be written.
 5. Click **Download all**. Charts download one at a time, a few seconds apart,
    so a 6-song setlist takes about a minute. Then **Open folder**.
+
+**Saving set lists:** **Save list** at the top right keeps the current set
+list (its songs, keys, chart settings, name and date). **Saved Lists** shows
+every saved list to open again or delete. Song details (title, authors,
+original key) are remembered on this computer, so opening a saved list asks
+SongSelect for nothing; those songs show a **Cached** badge with
+**Refresh from SongSelect**. Lyrics are never stored, so refresh to see them.
+**Logs** lists what the app has done, including every request to SongSelect.
 
 If something fails, **Retry failed** fetches just those (files already there
 are skipped). If SongSelect signs you out or pushes back mid-run, the download
@@ -167,8 +175,10 @@ src/                      React UI
   api.ts                  typed wrappers over the Rust commands
   setlist.ts              setlist row state and helpers
   settings.ts             saved settings (last folder, chart options)
+  labels.ts               display text shared by several panes
   useSession.ts           SongSelect login state
-  components/             session bar, setlist editor, pickers, output panel
+  components/             top bar and tabs, setlist editor, pickers, output
+                          panel, saved lists, logs
 src-tauri/src/
   bridge/                 runs fetch() inside the SongSelect window and
                           returns the replies to Rust
@@ -177,6 +187,8 @@ src-tauri/src/
   throttle.rs             one request at a time, with jittered gaps and backoff
   naming.rs               file and folder names
   batch.rs                setlist → plan → downloads, with progress events
+  db.rs                   SQLite: song facts cache, settings, saved set
+                          lists, activity log
   commands.rs             commands the UI calls
 ```
 

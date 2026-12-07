@@ -25,7 +25,7 @@ A desktop app that helps worship team musicians download chord chart PDFs from C
   - The user logs in personally with their own subscription.
   - Downloads happen only when the user clicks.
   - Requests go one at a time with a delay, at roughly the speed a person would work.
-  - Nothing is cached or redistributed.
+  - Nothing is redistributed, and no SongSelect content is cached: no lyrics, chord charts or PDFs. The app keeps a local SQLite database (`db.rs`) with only **facts about a song** keyed by CCLI number (title, slug, authors, original key), plus the user's own settings, saved set lists and an activity log. Anything that depends on the account (whether the plan allows chord charts) is always asked live, and the cache never triggers background requests.
 - If the terms clearly forbid automation, stop and reconsider.
 - Chord charts and transposition need a **paid tier** (Basic is believed to be lyrics-only). Confirm that the user's plan includes chord sheets.
 

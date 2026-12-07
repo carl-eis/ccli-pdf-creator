@@ -1,7 +1,7 @@
-// Persisted preferences (tauri-plugin-store): last output folder and the
-// global chart defaults.
-import { load, type Store } from "@tauri-apps/plugin-store";
+// Persisted preferences, kept in the app's SQLite database (`db.rs`): last
+// output folder, the global chart defaults, file naming and the theme.
 import {
+  api,
   DEFAULT_CHART_OPTIONS,
   nearestFontSize,
   type ChartOptions,
@@ -24,14 +24,6 @@ export const DEFAULT_SETTINGS: Settings = {
   includeCcliNumber: true,
   theme: null,
 };
-
-const FILE = "settings.json";
-let storePromise: Promise<Store> | null = null;
-
-function store(): Promise<Store> {
-  storePromise ??= load(FILE, { defaults: {}, autoSave: 500 });
-  return storePromise;
-}
 
 /** Merge stored values over the defaults, ignoring anything malformed. */
 export function sanitizeSettings(
@@ -68,13 +60,8 @@ export function sanitizeSettings(
 
 export async function loadSettings(): Promise<Settings> {
   try {
-    const s = await store();
-    return sanitizeSettings({
-      outputFolder: await s.get("outputFolder"),
-      chartDefaults: await s.get("chartDefaults"),
-      includeCcliNumber: await s.get("includeCcliNumber"),
-      theme: await s.get("theme"),
-    });
+    const raw = await api.getSettings();
+    return sanitizeSettings(raw ?? {});
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -85,8 +72,7 @@ export async function saveSetting<K extends keyof Settings>(
   value: Settings[K],
 ): Promise<void> {
   try {
-    const s = await store();
-    await s.set(key, value);
+    await api.setSetting(key, value);
   } catch {
     // Preferences are a convenience; never block the app on them.
   }

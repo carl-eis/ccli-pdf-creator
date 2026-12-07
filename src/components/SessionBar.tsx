@@ -2,6 +2,25 @@ import type { Theme } from "../settings";
 import type { SessionState } from "../useSession";
 import { ThemeToggle } from "./Controls";
 
+export type View = "setlist" | "saved" | "logs";
+
+const VIEWS: { value: View; label: string }[] = [
+  { value: "setlist", label: "Set List" },
+  { value: "saved", label: "Saved Lists" },
+  { value: "logs", label: "Logs" },
+];
+
+export interface SaveState {
+  /** Nothing to save (no songs) or a download is running. */
+  disabled: boolean;
+  /** The current list matches what was last saved. */
+  saved: boolean;
+  /** The list is already in the database (Save updates it). */
+  existing: boolean;
+  /** Its name, for the tooltip. */
+  title: string;
+}
+
 interface Props {
   state: SessionState;
   loggingIn: boolean;
@@ -11,8 +30,13 @@ interface Props {
   onToggleTheme: () => void;
   /** Logging out mid-run would strand the download. */
   logoutDisabled: boolean;
+  view: View;
+  onView: (v: View) => void;
+  save: SaveState;
+  onSave: () => void;
 }
 
+/** The top bar: navigation, the SongSelect session and "Save". */
 export function SessionBar({
   state,
   loggingIn,
@@ -21,6 +45,10 @@ export function SessionBar({
   theme,
   onToggleTheme,
   logoutDisabled,
+  view,
+  onView,
+  save,
+  onSave,
 }: Props) {
   const signedIn = state.status === "signedIn";
   return (
@@ -28,6 +56,19 @@ export function SessionBar({
       className={`session-bar${signedIn ? "" : " signed-out"}`}
       aria-label="SongSelect session"
     >
+      <nav className="tabs" aria-label="Views">
+        {VIEWS.map((v) => (
+          <button
+            key={v.value}
+            className={`tab${view === v.value ? " on" : ""}`}
+            aria-current={view === v.value ? "page" : undefined}
+            onClick={() => onView(v.value)}
+          >
+            {v.label}
+          </button>
+        ))}
+      </nav>
+      <div className="spacer" />
       <div className="session-dot" />
       {signedIn ? (
         <>
@@ -53,7 +94,6 @@ export function SessionBar({
               : "Signed out of SongSelect"}
         </span>
       )}
-      <div className="spacer" />
       <ThemeToggle theme={theme} onToggle={onToggleTheme} />
       {signedIn ? (
         <button
@@ -70,6 +110,20 @@ export function SessionBar({
           </button>
         )
       )}
+      <button
+        className={`btn ${save.saved ? "btn-secondary" : "btn-primary"} save-btn`}
+        disabled={save.disabled || save.saved}
+        title={
+          save.saved
+            ? `“${save.title}” is saved`
+            : save.existing
+              ? `Save changes to “${save.title}”`
+              : `Save as “${save.title}”`
+        }
+        onClick={onSave}
+      >
+        {save.saved ? "Saved" : save.existing ? "Save changes" : "Save list"}
+      </button>
     </section>
   );
 }

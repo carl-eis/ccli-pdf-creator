@@ -69,8 +69,12 @@ export interface SongView {
   defaultKey: string;
   keyOptions: string[];
   chordsProblem: ApiError | null;
-  /** In song order; empty when SongSelect sends none. */
+  /** In song order; empty when SongSelect sends none, and always empty for
+   *  a song served from the cache (lyrics are never stored). */
   lyrics: LyricSection[];
+  /** Set (ms since the epoch) when these facts came from the local cache
+   *  instead of SongSelect just now. */
+  cachedAt: number | null;
 }
 
 export type ChartStyle =
@@ -189,6 +193,55 @@ export type ProgressEvent =
   | { event: "paused"; data: { reason: ApiError } }
   | { event: "finished"; data: { summary: Summary } };
 
+/** A set-list row as stored in the database. */
+export interface SavedItem {
+  /** What the user typed. */
+  input: string;
+  songNumber: string | null;
+  slug: string | null;
+  title: string | null;
+  keys: string[];
+  /** The row's own chart options (untrusted: sanitise on load). */
+  options: unknown;
+}
+
+export interface SetlistSummary {
+  id: number;
+  name: string;
+  serviceDate: string;
+  createdAt: number;
+  updatedAt: number;
+  /** Song titles (or what was typed), in order. */
+  titles: string[];
+}
+
+export interface SetlistInput {
+  /** Update this list; null (or a deleted id) saves a new one. */
+  id: number | null;
+  name: string;
+  serviceDate: string;
+  items: SavedItem[];
+}
+
+export interface LoadedItem extends SavedItem {
+  /** Cached facts, or null if the song must be looked up again. */
+  song: SongView | null;
+}
+
+export interface LoadedSetlist extends SetlistSummary {
+  items: LoadedItem[];
+}
+
+export type LogLevel = "info" | "warn" | "error";
+
+export interface LogEntry {
+  id: number;
+  at: number;
+  level: LogLevel;
+  source: string;
+  message: string;
+}
+
 export const api = {
   sessionState: () => invoke<SessionInfo>("session_state"),
   sessionLogin: () => invoke<void>("session_login"),
@@ -223,4 +276,15 @@ export const api = {
   },
   cancelDownload: () => invoke<void>("cancel_download"),
   openOutputFolder: () => invoke<void>("open_output_folder"),
+  getSettings: () => invoke<Record<string, unknown>>("get_settings"),
+  setSetting: (key: string, value: unknown) =>
+    invoke<void>("set_setting", { key, value }),
+  listSetlists: () => invoke<SetlistSummary[]>("list_setlists"),
+  saveSetlist: (setlist: SetlistInput) =>
+    invoke<SetlistSummary>("save_setlist", { setlist }),
+  /** Makes no SongSelect requests: songs come from the cache. */
+  loadSetlist: (id: number) => invoke<LoadedSetlist>("load_setlist", { id }),
+  deleteSetlist: (id: number) => invoke<void>("delete_setlist", { id }),
+  getLogs: (limit?: number) => invoke<LogEntry[]>("get_logs", { limit }),
+  clearLogs: () => invoke<void>("clear_logs"),
 };

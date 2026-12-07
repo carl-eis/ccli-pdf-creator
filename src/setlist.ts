@@ -1,5 +1,13 @@
 // Setlist rows: the form state and the pure helpers around it.
-import type { ChartOptions, SetlistRowDto, SongView } from "./api";
+import {
+  FONT_SIZES,
+  NASHVILLE,
+  type ChartOptions,
+  type LoadedItem,
+  type SavedItem,
+  type SetlistRowDto,
+  type SongView,
+} from "./api";
 
 /** A song's own chart settings; everything else follows the defaults. */
 export interface RowOptions {
@@ -132,7 +140,11 @@ export type RowAction =
   | { type: "remove"; id: string }
   | { type: "move"; fromId: string; toId: string }
   | { type: "busy"; id: string }
-  | { type: "resolved"; id: string; song: SongView }
+  /** `keys`: restore these (from a saved list) instead of the default key. */
+  | { type: "resolved"; id: string; song: SongView; keys?: string[] }
+  /** New facts for the same song: keeps the chosen keys and options. */
+  | { type: "refreshed"; id: string; song: SongView }
+  | { type: "replace"; rows: Row[] }
   | { type: "failed"; id: string; error: string; notFound?: boolean }
   | { type: "matches"; id: string; count: number }
   | { type: "unresolve"; id: string }
@@ -165,8 +177,18 @@ export function rowsReducer(rows: Row[], action: RowAction): Row[] {
         error: null,
         notFound: false,
         song: action.song,
-        keys: [action.song.defaultKey],
+        keys: restoredKeys(action.song, action.keys),
       }));
+    case "refreshed":
+      return update(rows, action.id, (r) => ({
+        ...r,
+        busy: false,
+        error: null,
+        song: action.song,
+        keys: r.keys.filter((k) => offered(action.song, k)),
+      }));
+    case "replace":
+      return action.rows;
     case "failed":
       return update(rows, action.id, (r) => ({
         ...r,
@@ -193,4 +215,69 @@ export function rowsReducer(rows: Row[], action: RowAction): Row[] {
         options: action.options,
       }));
   }
+}
+
+function offered(song: SongView, key: string): boolean {
+  return key === NASHVILLE || song.keyOptions.includes(key);
+}
+
+/** Saved keys the song still offers, or its original key. */
+export function restoredKeys(song: SongView, keys?: string[]): string[] {
+  const kept = (keys ?? []).filter((k) => offered(song, k));
+  return kept.length > 0 || keys?.length === 0 ? kept : [song.defaultKey];
+}
+
+/** A row's own options from the database, or null if missing or malformed. */
+export function sanitizeRowOptions(raw: unknown): RowOptions | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const o = raw as Partial<RowOptions>;
+  if (o.columns !== 1 && o.columns !== 2) return null;
+  if (!FONT_SIZES.some((f) => f.value === o.fontSize)) return null;
+  return { columns: o.columns, fontSize: o.fontSize as number };
+}
+
+/** The set list as the database stores it. */
+export function toSaved(rows: Row[]): SavedItem[] {
+  return rows.map((r) => ({
+    input: r.input,
+    songNumber: r.song?.songNumber ?? null,
+    slug: r.song?.slug ?? null,
+    title: r.song?.title ?? null,
+    keys: r.song ? r.keys : [],
+    options: r.options ? { ...r.options } : null,
+  }));
+}
+
+/** Rows for a loaded set list. Songs that weren't in the cache come back
+ *  without a song; `lookups` says which to fetch again, and with which keys. */
+export function fromLoaded(items: LoadedItem[]): {
+  rows: Row[];
+  lookups: { id: string; songNumber: string; slug: string; keys: string[] }[];
+} {
+  const lookups: {
+    id: string;
+    songNumber: string;
+    slug: string;
+    keys: string[];
+  }[] = [];
+  const rows = items.map((it) => {
+    const row: Row = {
+      ...newRow(it.input || it.title || it.songNumber || ""),
+      options: sanitizeRowOptions(it.options),
+    };
+    if (it.song) {
+      row.song = it.song;
+      row.keys = restoredKeys(it.song, it.keys);
+    } else if (it.songNumber && it.slug) {
+      row.busy = true;
+      lookups.push({
+        id: row.id,
+        songNumber: it.songNumber,
+        slug: it.slug,
+        keys: it.keys,
+      });
+    }
+    return row;
+  });
+  return { rows, lookups };
 }

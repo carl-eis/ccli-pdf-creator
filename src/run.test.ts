@@ -176,6 +176,7 @@ describe("chordWarnings", () => {
           message: "your SongSelect plan does not include chord charts",
         },
         lyrics: [],
+        cachedAt: null,
       },
     };
     expect(chordWarnings([ok, bad])).toEqual([

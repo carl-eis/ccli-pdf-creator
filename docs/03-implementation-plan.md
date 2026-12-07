@@ -74,7 +74,8 @@ Response envelope `payload` → `numResults`, `page`, `numPerPage`, `availableFi
 │   throttle:: single-flight queue, jittered delay, backoff │
 │   batch::    plan → details → PDFs → files, events        │
 │   naming::   numbering, sanitising, folder, skip-existing │
-│   settings:: tauri-plugin-store (folder, chart defaults)  │
+│   db::       SQLite: song facts cache, settings, saved    │
+│              set lists, activity log                      │
 │        │ webview.eval(js)          ▲ invoke('bridge_reply')│
 │ Session webview window ── https://songselect.ccli.com ────┘
 │   (visible for login, hidden otherwise; persistent profile)
@@ -151,7 +152,7 @@ _Note: the Google Fonts `@import` URLs for the Serif/Monospace/Handwriting famil
 - [x] **Key picker:** multi-select from the key list confirmed in Phase 1, with the default key marked. _Minor list when the default key is minor._
 - [x] **Chart options:** global columns, font family, font size and style, plus a per-row override popover. Build the `css` parameter in Rust from typed options (no raw CSS from the UI). _(CSS builder landed in Phase 2: `api/chart.rs`.)_
 - [x] **Output:** folder picker (`tauri-plugin-dialog`), service date (defaults to next Sunday), optional setlist name, and a live preview of the folder and file names. _Preview comes from Rust's `preview_plan` (same code the batch uses) and marks files that already exist (will be skipped)._
-- [x] Persist the last folder and chart defaults (`tauri-plugin-store`, `settings.json`; values are sanitised on load).
+- [x] Persist the last folder and chart defaults (values are sanitised on load). Now in SQLite (`db.rs`); the old `settings.json` is imported once.
 
 Also in this phase:
 - Bridge waits (up to 20 s) for a SongSelect page to finish loading before running a request, so the startup login check no longer races the session window.
@@ -185,7 +186,7 @@ _Status: built. `npm run tauri build` produces both Windows installers locally. 
 - [ ] `tauri-plugin-updater` with signed update manifests on GitHub Releases.
 
 ### Backlog (after v1)
-Paste-a-list parser · save/load named setlists · Planning Center Services import · combined setlist PDF · lyrics/lead-sheet downloads · sound-sample preview in the picker.
+Paste-a-list parser · ~~save/load named setlists~~ (done: Saved Lists tab) · Planning Center Services import · combined setlist PDF · lyrics/lead-sheet downloads · sound-sample preview in the picker.
 
 ---
 
@@ -221,3 +222,4 @@ Paste-a-list parser · save/load named setlists · Planning Center Services impo
 | 2026-12-07 | `5505077` | macOS login fix: allow about:/blob:/data: sub-frame navigations (login bot-check) and send a Safari user agent. |
 | 2026-12-07 | `9c7388f` | Release v0.1.2 (macOS login fix, not yet verified on a Mac; Phase 4 manual QA not yet done). |
 | 2026-12-07 | `feat/qol-improvements` | Team feedback: batch downloads spaced 3–7 s (rate limits at 2–5 s); Nashville chart picked per song next to the keys (`(Numbers)`); "Show chords" in the lyrics pane from `GetSongChordsHTML`; CCLI number in file names (option, on by default). 86 Rust + 46 frontend tests. Not yet tested by hand in the running app. |
+| 2026-12-07 | `feat/sqlite-store` | Local SQLite database (`rusqlite`, bundled): song facts cached by CCLI number (no lyrics, charts or account data), settings moved from `tauri-plugin-store` (old `settings.json` imported once), saved set lists, activity log of SongSelect requests (method, path, status, timing only), cache use, saves and downloads. Top-bar tabs **Set List · Saved Lists · Logs** and a Save button. A cached slug skips the search when adding by CCLI number; opening a saved list makes no requests for cached songs, which show a "Cached" badge with **Refresh from SongSelect**. 96 Rust + 58 frontend tests. Not yet tested by hand in the running app. |
