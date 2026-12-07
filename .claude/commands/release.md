@@ -87,9 +87,10 @@ then in `src-tauri/`: `cargo fmt --check`, `cargo clippy --all-targets --locked 
     SmartScreen may warn: **More info > Run anyway**.
   - **Mac (Apple Silicon or Intel):** `CCLI.Downloader_X.Y.Z_universal.dmg`. Unsigned: after the
     first warning, **System Settings > Privacy & Security > Open Anyway**.
-  - A link to the install steps: `https://github.com/carl-eis/ccli-pdf-creator#installing`.
+  - A link to the install steps: `https://github.com/carl-eis/ccli-pdf-creator#download-and-install`.
 
   Then any known limits (from step 0), and
   `**Full changelog:** https://github.com/carl-eis/ccli-pdf-creator/compare/<last-tag>...vX.Y.Z`
   (omit for the first release).
+
 - Report back: the version and why, the commits, the release URL, and the workflow run.

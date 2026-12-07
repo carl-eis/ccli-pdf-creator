@@ -24,6 +24,8 @@ yarn-error.log*
 *.key
 *.p12
 *.pfx
+secret/
+docs/prototypes/
 
 # Raw network captures (contain live cookies/tokens) - redact before committing
 *.har
