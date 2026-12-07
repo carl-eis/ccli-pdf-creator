@@ -9,19 +9,11 @@ List the songs for a service, by name or CCLI number, and pick the key (or
 keys) for each one. Click **Download all** and every chord chart PDF lands in
 a dated folder, numbered in setlist order:
 
-```
-2026-12-13 - Morning service/
-  01 - Way Maker (E).pdf
-  02.1 - Goodness of God (Ab).pdf
-  02.2 - Goodness of God (Bb).pdf
-  03 - No One (D).pdf
-```
-
 You sign in with **your own SongSelect account**, and your subscription must
 include chord sheets. You sign in on SongSelect's own page, so the app never
 sees your password.
 
-## Download and install
+# Downloads
 
 Get the installer for your computer from the
 [latest release](https://github.com/carl-eis/ccli-pdf-creator/releases/latest):
@@ -31,19 +23,25 @@ Get the installer for your computer from the
 | Windows 10 or 11             | `CCLI.Downloader_<version>_x64-setup.exe` |
 | Mac (Apple Silicon or Intel) | `CCLI.Downloader_<version>_universal.dmg` |
 
-The installers aren't code-signed yet, so Windows and macOS warn you the
-first time. That's expected:
+> The installers aren't code-signed yet, so Windows and macOS warn you the
+first time. This can be safely ignored.
 
-**Windows:** run the `-setup.exe`. If **"Windows protected your PC"** appears,
+## Windows
+
+Run the `-setup.exe`. If **"Windows protected your PC"** appears,
 click **More info**, then **Run anyway**. It installs just for you (no
 administrator needed); start **CCLI Downloader** from the Start menu.
 
-**Mac:** open the `.dmg` and drag **CCLI Downloader** into **Applications**,
+## Mac
+
+Open the `.dmg` and drag **CCLI Downloader** into **Applications**,
 then open it. When macOS says it can't check the app, click **Done**. Go to
 **System Settings → Privacy & Security**, scroll down, click **Open Anyway**
 next to CCLI Downloader, and confirm. (On macOS 14 or older: right-click the
 app, choose **Open**, then **Open** again.) If it still won't open, run this
 once in Terminal:
+
+
 
 ```sh
 xattr -dr com.apple.quarantine "/Applications/CCLI Downloader.app"
@@ -74,7 +72,7 @@ own.
 
 ---
 
-## Development
+# Development
 
 The app is built with Tauri 2 (Rust) and React 19 + TypeScript. It's
 feature-complete for v1 and tested on Windows; macOS hasn't been tried by
@@ -188,7 +186,7 @@ src-tauri/src/
 
 ---
 
-## Releasing
+# Releasing
 
 Releases are built by the **Release** workflow
 (`.github/workflows/release.yml`) on GitHub's Windows and macOS runners. It
