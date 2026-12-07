@@ -10,7 +10,13 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import pkg from "../package.json";
 import App from "./App";
-import type { PlannedFile, ProgressEvent, SetlistRowDto, Summary } from "./api";
+import type {
+  OutputSpec,
+  PlannedFile,
+  ProgressEvent,
+  SetlistRowDto,
+  Summary,
+} from "./api";
 import { chordChartCache } from "./chordChart";
 import { searchCache } from "./searchCache";
 
@@ -43,7 +49,7 @@ let signedIn = true;
 let overrides: Record<string, (args: Record<string, unknown>) => unknown> = {};
 
 /** Mirrors the Rust preview closely enough for the UI. */
-function preview(rows: SetlistRowDto[]) {
+function preview(rows: SetlistRowDto[], output: OutputSpec) {
   const files: PlannedFile[] = [];
   rows.forEach((r, row) => {
     const n = String(row + 1).padStart(2, "0");
@@ -68,7 +74,7 @@ function preview(rows: SetlistRowDto[]) {
           ...base,
           index: files.length,
           key,
-          fileName: `${r.keys.length > 1 ? `${n}.${k + 1}` : n} - ${r.title} (${key}).pdf`,
+          fileName: `${r.keys.length > 1 ? `${n}.${k + 1}` : n} - ${r.title}${output.includeCcliNumber ? ` - [${r.songNumber}]` : ""} (${key}).pdf`,
           pending: null,
         }),
       );
@@ -131,7 +137,10 @@ beforeEach(() => {
             ? [folder, true]
             : [null, false];
         case "preview_plan":
-          return preview((args as { rows: SetlistRowDto[] }).rows);
+          return preview(
+            (args as { rows: SetlistRowDto[] }).rows,
+            (args as { output: OutputSpec }).output,
+          );
         default:
           return null;
       }
@@ -335,6 +344,33 @@ describe("App", () => {
     expect(
       await screen.findByText("01 - … (needs a match)"),
     ).toBeInTheDocument();
+  });
+
+  it("puts the CCLI number in file names unless unticked", async () => {
+    await resolvedSetlist();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Output & chart defaults/ }),
+    );
+    const files = await screen.findByRole("region", { name: "Files" });
+    expect(
+      await within(files).findByText("01 - No One - [7188354] (D).pdf"),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Include the CCLI number/ }),
+    );
+    expect(
+      await within(files).findByText("01 - No One (D).pdf"),
+    ).toBeInTheDocument();
+    expect(
+      calls.filter((c) => c.cmd === "preview_plan").slice(-1)[0]?.args,
+    ).toMatchObject({ output: { includeCcliNumber: false } });
+    expect(
+      calls.find(
+        (c) =>
+          c.cmd === "plugin:store|set" &&
+          (c.args as { key: string }).key === "includeCcliNumber",
+      )?.args,
+    ).toMatchObject({ value: false });
   });
 });
 

@@ -40,6 +40,19 @@ pub struct OutputSpec {
     pub date: String,
     #[serde(default)]
     pub setlist_name: Option<String>,
+    /// Put `[<CCLI number>]` in file names, before the key.
+    #[serde(default = "yes")]
+    pub include_ccli_number: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl OutputSpec {
+    fn ccli_number<'a>(&self, row: &'a SetlistRow) -> Option<&'a str> {
+        self.include_ccli_number.then_some(row.song_number.trim())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -139,6 +152,7 @@ pub fn build_plan(
                     row_keys.len(),
                     &row.title,
                     choice.label(),
+                    output.ccli_number(row),
                 ),
                 options,
             });
@@ -237,7 +251,15 @@ pub fn preview(
             out.push(PreviewEntry {
                 row: r,
                 key: Some(label.to_owned()),
-                name: naming::file_name(r, rows.len(), k, row_keys.len(), &row.title, label),
+                name: naming::file_name(
+                    r,
+                    rows.len(),
+                    k,
+                    row_keys.len(),
+                    &row.title,
+                    label,
+                    output.ccli_number(row),
+                ),
                 pending: None,
             });
         }
@@ -514,6 +536,7 @@ mod tests {
             base_dir: base.display().to_string(),
             date: "2026-12-13".into(),
             setlist_name: Some("Morning".into()),
+            include_ccli_number: false,
         }
     }
 
@@ -588,6 +611,36 @@ mod tests {
 
         let (_, entries) = preview(&rows, &output(Path::new("/o"))).unwrap();
         assert_eq!(entries[0].key.as_deref(), Some("Numbers"));
+    }
+
+    #[test]
+    fn ccli_number_in_file_names_when_asked() {
+        let mut out = output(Path::new("/o"));
+        out.include_ccli_number = true;
+        let rows = [row(" 7188354 ", "no-one", "No One", &["G", "Numbers"])];
+        let plan = build_plan(&rows, &out, &ChartOptions::default()).unwrap();
+        let names: Vec<_> = plan.jobs.iter().map(|j| j.file_name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "01.1 - No One - [7188354] (G).pdf",
+                "01.2 - No One - [7188354] (Numbers).pdf",
+            ]
+        );
+        let (_, entries) = preview(&rows, &out).unwrap();
+        assert_eq!(entries[0].name, names[0]);
+    }
+
+    #[test]
+    fn output_spec_includes_the_ccli_number_by_default() {
+        let o: OutputSpec =
+            serde_json::from_str(r#"{"baseDir":"/o","date":"2026-12-13"}"#).unwrap();
+        assert!(o.include_ccli_number);
+        let o: OutputSpec = serde_json::from_str(
+            r#"{"baseDir":"/o","date":"2026-12-13","includeCcliNumber":false}"#,
+        )
+        .unwrap();
+        assert!(!o.include_ccli_number);
     }
 
     #[test]

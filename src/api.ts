@@ -139,6 +139,8 @@ export interface OutputSpec {
   baseDir: string;
   date: string;
   setlistName: string | null;
+  /** Put `[<CCLI number>]` in file names, before the key. */
+  includeCcliNumber: boolean;
 }
 
 export type PendingReason = "needsMatch" | "noKey";

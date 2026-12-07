@@ -19,7 +19,7 @@ _Status: drafted 2026-12-07 after the requirements interview. Builds on `01-app-
 | Setlist entry | **Form rows only** in v1: add, remove, drag to reorder, and set one or more keys per row. |
 | Keys | The picker **mirrors the key strings SongSelect accepts** (recorded in Phase 1). It defaults to `GetSongDetails.defaultKey[0]`. |
 | Chart options | **Columns (1/2), font family/size, style variants**. There's a global default plus an optional per-song override. |
-| File naming | `NN - <Title> (<Key>).pdf`. When a row has several keys: `NN.1 - <Title> (<Key1>).pdf`, `NN.2 - <Title> (<Key2>).pdf`. A Nashville number chart is picked per song like a key and named `(Numbers)`; it is requested with `style=Number` in the song's original key. |
+| File naming | `NN - <Title> (<Key>).pdf`. When a row has several keys: `NN.1 - <Title> (<Key1>).pdf`, `NN.2 - <Title> (<Key2>).pdf`. With the "Include the CCLI number" option (on by default) the number goes before the key in square brackets: `NN - <Title> - [<CCLI number>] (<Key>).pdf`. A Nashville number chart is picked per song like a key and named `(Numbers)`; it is requested with `style=Number` in the song's original key. |
 | Output folder | `<chosen folder>/<YYYY-MM-DD>[ - <optional setlist name>]/`. The date defaults to next Sunday and can be edited. |
 | Existing files | **Skip existing** (also makes "retry failed" cheap). |
 | Extra outputs | None in v1: no combined PDF and no lyrics or lead sheets. |
@@ -219,4 +219,5 @@ Paste-a-list parser · save/load named setlists · Planning Center Services impo
 | 2026-12-07 | `06dc438` | Release workflow publishes the release automatically; installers are attached as each build finishes. |
 | 2026-12-07 | `eab37ca` | Release v0.1.1, the first published release (Phase 4 manual QA and macOS not yet done). |
 | 2026-12-07 | `5505077` | macOS login fix: allow about:/blob:/data: sub-frame navigations (login bot-check) and send a Safari user agent. |
-| 2026-12-07 | _(this commit)_ | Release v0.1.2 (macOS login fix, not yet verified on a Mac; Phase 4 manual QA not yet done). |
+| 2026-12-07 | `9c7388f` | Release v0.1.2 (macOS login fix, not yet verified on a Mac; Phase 4 manual QA not yet done). |
+| 2026-12-07 | `feat/qol-improvements` | Team feedback: batch downloads spaced 3–7 s (rate limits at 2–5 s); Nashville chart picked per song next to the keys (`(Numbers)`); "Show chords" in the lyrics pane from `GetSongChordsHTML`; CCLI number in file names (option, on by default). 86 Rust + 46 frontend tests. Not yet tested by hand in the running app. |

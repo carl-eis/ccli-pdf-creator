@@ -24,10 +24,23 @@ describe("sanitizeSettings", () => {
       sanitizeSettings({
         outputFolder: "D:/Charts",
         chartDefaults,
+        includeCcliNumber: false,
         theme: "dark",
       }),
-    ).toEqual({ outputFolder: "D:/Charts", chartDefaults, theme: "dark" });
+    ).toEqual({
+      outputFolder: "D:/Charts",
+      chartDefaults,
+      includeCcliNumber: false,
+      theme: "dark",
+    });
     expect(DEFAULT_CHART_OPTIONS.fontSize).toBe(16);
+  });
+
+  it("includes the CCLI number in file names unless turned off", () => {
+    expect(DEFAULT_SETTINGS.includeCcliNumber).toBe(true);
+    expect(
+      sanitizeSettings({ includeCcliNumber: "no" }).includeCcliNumber,
+    ).toBe(true);
   });
 
   it("drops Nashville numbers as a default (it's picked per song now)", () => {

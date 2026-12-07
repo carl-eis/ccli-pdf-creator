@@ -1,7 +1,8 @@
 //! Output folder and file naming (`03` §1).
 //!
-//! Files: `NN - <Title> (<Key>).pdf`, or `NN.k - …` when a row has several
-//! keys. Folder: `<YYYY-MM-DD>[ - <setlist name>]`.
+//! Files: `NN - <Title> - [<CCLI number>] (<Key>).pdf` (the number is
+//! optional), or `NN.k - …` when a row has several keys.
+//! Folder: `<YYYY-MM-DD>[ - <setlist name>]`.
 
 use std::path::{Path, PathBuf};
 
@@ -69,7 +70,8 @@ pub fn sanitize_component(input: &str, max_chars: usize) -> Option<String> {
     Some(trimmed.to_owned())
 }
 
-/// `NN - <Title> (<Key>).pdf`.
+/// `NN - <Title> (<Key>).pdf`, or `NN - <Title> - [<CCLI number>] (<Key>).pdf`
+/// when `ccli_number` is given (non-digits are dropped from it).
 pub fn file_name(
     row: usize,
     total_rows: usize,
@@ -77,11 +79,22 @@ pub fn file_name(
     key_count: usize,
     title: &str,
     key: &str,
+    ccli_number: Option<&str>,
 ) -> String {
     let title = sanitize_component(title, MAX_TITLE_CHARS).unwrap_or_else(|| "Untitled".into());
     let key = sanitize_component(key, 8).unwrap_or_default();
     let prefix = number_prefix(row, total_rows, key_index, key_count);
-    format!("{prefix} - {title} ({key}).pdf")
+    let number: String = ccli_number
+        .unwrap_or_default()
+        .chars()
+        .filter(char::is_ascii_digit)
+        .take(12)
+        .collect();
+    if number.is_empty() {
+        format!("{prefix} - {title} ({key}).pdf")
+    } else {
+        format!("{prefix} - {title} - [{number}] ({key}).pdf")
+    }
 }
 
 /// `<YYYY-MM-DD>[ - <name>]`.
@@ -133,16 +146,33 @@ mod tests {
     #[test]
     fn builds_file_names() {
         assert_eq!(
-            file_name(0, 4, 0, 1, "Way Maker", "E"),
+            file_name(0, 4, 0, 1, "Way Maker", "E", None),
             "01 - Way Maker (E).pdf"
         );
         assert_eq!(
-            file_name(1, 4, 0, 2, "Goodness of God", "Ab"),
+            file_name(1, 4, 0, 2, "Goodness of God", "Ab", None),
             "02.1 - Goodness of God (Ab).pdf"
         );
         assert_eq!(
-            file_name(1, 4, 1, 2, "Goodness of God", "C#m"),
+            file_name(1, 4, 1, 2, "Goodness of God", "C#m", None),
             "02.2 - Goodness of God (C#m).pdf"
+        );
+    }
+
+    #[test]
+    fn ccli_number_goes_before_the_key() {
+        assert_eq!(
+            file_name(1, 4, 0, 2, "Goodness of God", "E", Some("7117726")),
+            "02.1 - Goodness of God - [7117726] (E).pdf"
+        );
+        assert_eq!(
+            file_name(0, 1, 0, 1, "Song", "Numbers", Some(" 12/34 ")),
+            "01 - Song - [1234] (Numbers).pdf"
+        );
+        // Nothing usable: left out.
+        assert_eq!(
+            file_name(0, 1, 0, 1, "Song", "G", Some("  ")),
+            "01 - Song (G).pdf"
         );
     }
 
@@ -184,7 +214,10 @@ mod tests {
 
     #[test]
     fn empty_title_becomes_untitled() {
-        assert_eq!(file_name(0, 1, 0, 1, "???", "G"), "01 - Untitled (G).pdf");
+        assert_eq!(
+            file_name(0, 1, 0, 1, "???", "G", None),
+            "01 - Untitled (G).pdf"
+        );
     }
 
     #[test]

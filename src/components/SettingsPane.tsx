@@ -21,6 +21,8 @@ interface Props {
   onFolder: (folder: string) => void;
   onDate: (date: string) => void;
   onSetlistName: (name: string) => void;
+  includeCcliNumber: boolean;
+  onIncludeCcliNumber: (on: boolean) => void;
   preview: PlanPreview | null;
   /** Why there's no preview, if there isn't one. */
   previewProblem: string | null;
@@ -36,6 +38,8 @@ export function SettingsPane({
   onFolder,
   onDate,
   onSetlistName,
+  includeCcliNumber,
+  onIncludeCcliNumber,
   preview,
   previewProblem,
 }: Props) {
@@ -166,6 +170,15 @@ export function SettingsPane({
             />
           </div>
         </div>
+        <label className="check" style={{ marginTop: 14 }}>
+          <input
+            type="checkbox"
+            checked={includeCcliNumber}
+            onChange={(e) => onIncludeCcliNumber(e.target.checked)}
+          />
+          Include the CCLI number in file names, e.g. “01 - Song - [1234567]
+          (E).pdf”
+        </label>
       </section>
 
       <section

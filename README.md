@@ -62,8 +62,10 @@ and chart settings are kept. Your version is shown at the bottom of
    the same words. **Chart for this song** gives it its own columns or text
    size.
 4. In **Output & chart defaults**, choose the folder, service date (next
-   Sunday by default), an optional setlist name and the chord style. It lists
-   the exact files that will be written.
+   Sunday by default), an optional setlist name and the chord style. File
+   names include the song's CCLI number before the key, e.g.
+   `02.1 - Song Title - [1234567] (E).pdf`; untick the option to leave it
+   out. It lists the exact files that will be written.
 5. Click **Download all**. Charts download one at a time, a few seconds apart,
    so a 6-song setlist takes about a minute. Then **Open folder**.
 

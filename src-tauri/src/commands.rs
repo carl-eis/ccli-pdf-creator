@@ -296,6 +296,7 @@ fn dev_sample<R: Runtime>(app: &AppHandle<R>) -> Result<(Vec<SetlistRow>, Output
         base_dir: base.display().to_string(),
         date: default_service_date(),
         setlist_name: Some("Dev sample".into()),
+        include_ccli_number: true,
     };
     Ok((rows, output))
 }
