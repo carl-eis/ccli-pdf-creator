@@ -64,14 +64,20 @@ export function SetlistPane({
   newNeedsConfirm,
 }: Props) {
   const [text, setText] = useState("");
-  const [confirmNew, setConfirmNew] = useState(false);
+  const [askNew, setAskNew] = useState(false);
+  // Saving (or undoing the changes) while asking makes the question moot.
+  const confirmNew = askNew && newNeedsConfirm && !locked;
 
   function startNew() {
-    if (newNeedsConfirm && !confirmNew) {
-      setConfirmNew(true);
+    if (newNeedsConfirm) {
+      setAskNew(true);
       return;
     }
-    setConfirmNew(false);
+    onNew();
+  }
+
+  function discardAndStartNew() {
+    setAskNew(false);
     onNew();
   }
   const sensors = useSensors(
@@ -107,17 +113,13 @@ export function SetlistPane({
           </span>
         </div>
         <button
-          className={`btn ${confirmNew ? "btn-primary" : "btn-secondary"} new-btn`}
+          className="btn btn-secondary new-btn"
           disabled={locked || (rows.length === 0 && !save.existing)}
-          title={
-            confirmNew
-              ? "The set list has unsaved changes. Click again to discard them."
-              : "Start a new, empty set list"
-          }
+          aria-expanded={confirmNew}
+          title="Start a new, empty set list"
           onClick={startNew}
-          onBlur={() => setConfirmNew(false)}
         >
-          {confirmNew ? "Discard changes?" : "New"}
+          New
         </button>
         <button
           className={`btn ${save.saved ? "btn-secondary" : "btn-primary"} save-btn`}
@@ -134,6 +136,32 @@ export function SetlistPane({
           {save.saved ? "Saved" : save.existing ? "Save changes" : "Save list"}
         </button>
       </div>
+      {confirmNew && (
+        <div
+          className="confirm-strip"
+          role="alertdialog"
+          aria-label="Start a new list?"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setAskNew(false);
+          }}
+        >
+          <p>
+            Start a new list? The current one has changes that aren't saved.
+          </p>
+          <div className="confirm-actions">
+            <button className="btn btn-primary" onClick={discardAndStartNew}>
+              Discard and start new
+            </button>
+            <button
+              className="btn btn-secondary"
+              autoFocus
+              onClick={() => setAskNew(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
       <div className="setlist-scroll">
         {rows.length === 0 && (
           <p className="setlist-empty">
