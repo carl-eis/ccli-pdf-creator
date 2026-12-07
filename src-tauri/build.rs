@@ -11,6 +11,7 @@ const COMMANDS: &[&str] = &[
     "session_state",
     "search_songs",
     "get_song",
+    "get_chord_chart",
     "resolve_song_number",
     "default_service_date",
     "preview_plan",

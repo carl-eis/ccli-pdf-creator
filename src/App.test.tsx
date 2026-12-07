@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import pkg from "../package.json";
 import App from "./App";
 import type { PlannedFile, ProgressEvent, SetlistRowDto, Summary } from "./api";
+import { chordChartCache } from "./chordChart";
 import { searchCache } from "./searchCache";
 
 const song = {
@@ -81,6 +82,7 @@ beforeEach(() => {
   signedIn = true;
   overrides = {};
   searchCache.clear();
+  chordChartCache.clear();
   mockIPC(
     (cmd, args) => {
       calls.push({ cmd, args });
@@ -216,6 +218,35 @@ describe("App", () => {
     expect(
       screen.getByRole("button", { name: /Song 01: No One/ }),
     ).toHaveTextContent("D · Numbers");
+  });
+
+  it("shows chords on request, fetching the chart once", async () => {
+    overrides.get_chord_chart = () =>
+      `<pre class="cproSongBody"><span class="cproSongSection"><span class="cproComment">Verse 1</span>` +
+      `<span class="cproSongLine"><span class="chordWrapper"><code class="chord">Gsus4</code>` +
+      `<span class="chordLyrics">Morning </span></span>light</span></span></pre>`;
+    await signedInApp();
+    addSong("7188354");
+    const section = await screen.findByRole("region", { name: "Lyrics" });
+    const toggle = within(section).getByRole("checkbox", {
+      name: "Show chords",
+    });
+    fireEvent.click(toggle);
+    expect(await within(section).findByText("Gsus4")).toBeInTheDocument();
+    expect(
+      within(section).getByText("Chords in D, the original key."),
+    ).toBeVisible();
+    expect(calls.find((c) => c.cmd === "get_chord_chart")?.args).toMatchObject({
+      songNumber: "7188354",
+      slug: "no-one",
+      key: "D",
+    });
+
+    fireEvent.click(toggle);
+    expect(within(section).queryByText("Gsus4")).toBeNull();
+    fireEvent.click(toggle);
+    expect(await within(section).findByText("Gsus4")).toBeInTheDocument();
+    expect(calls.filter((c) => c.cmd === "get_chord_chart")).toHaveLength(1);
   });
 
   it("shows the song's lyrics under the keys", async () => {

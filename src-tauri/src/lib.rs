@@ -51,6 +51,7 @@ pub fn run() {
             commands::session_state,
             commands::search_songs,
             commands::get_song,
+            commands::get_chord_chart,
             commands::resolve_song_number,
             commands::default_service_date,
             commands::preview_plan,

@@ -129,6 +129,20 @@ pub async fn get_song<R: Runtime>(
     Ok(SongView::new(d, &song_number, &slug))
 }
 
+/// The song's chord chart as SongSelect's HTML, for the lyrics pane's
+/// "Show chords". One throttled request; the UI caches the result.
+#[tauri::command]
+pub async fn get_chord_chart<R: Runtime>(
+    app: AppHandle<R>,
+    song_number: String,
+    slug: String,
+    key: String,
+) -> Result<String, ApiError> {
+    BridgeClient::new(app)
+        .chords_html(&song_number, &slug, &key)
+        .await
+}
+
 /// Resolve a CCLI number: search for it (for the slug), then get details.
 #[tauri::command]
 pub async fn resolve_song_number<R: Runtime>(

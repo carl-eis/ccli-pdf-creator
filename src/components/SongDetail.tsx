@@ -28,6 +28,8 @@ interface Props {
   onOptions: (options: RowOptions | null) => void;
   onRematch: () => void;
   onRemove: () => void;
+  /** Lets the app notice an expired session from "Show chords". */
+  onError?: (e: unknown) => void;
 }
 
 /** A resolved song: its keys, its chart settings and the files it makes. */
@@ -41,6 +43,7 @@ export function SongDetail({
   onOptions,
   onRematch,
   onRemove,
+  onError,
 }: Props) {
   const song = row.song!;
   const custom = row.options;
@@ -107,7 +110,14 @@ export function SongDetail({
         </div>
       </section>
 
-      <Lyrics key={song.songNumber} sections={song.lyrics} />
+      <Lyrics
+        key={song.songNumber}
+        sections={song.lyrics}
+        songNumber={song.songNumber}
+        slug={song.slug}
+        chordKey={song.defaultKey}
+        onError={onError}
+      />
 
       <section className="detail-section">
         <h3 style={{ marginBottom: 12 }}>Chart for this song</h3>

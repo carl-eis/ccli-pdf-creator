@@ -977,3 +977,53 @@ p {
   line-height: 1.45;
   min-height: 1.45em;
 }
+
+/* "Show chords": each chord stacked over the words sung from it. */
+.section-head-end {
+  margin-left: auto;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.check input {
+  accent-color: var(--color-accent);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.lyrics.chords {
+  columns: 1;
+}
+.chord-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  white-space: pre;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.chord-seg {
+  display: inline-flex;
+  flex-direction: column;
+}
+.chord-name {
+  font-weight: 700;
+  color: var(--color-accent);
+  padding-right: 0.35em;
+}
+.chord-name.direction {
+  font-weight: 400;
+  font-style: italic;
+  color: var(--muted);
+}
+.chord-line.chords-only {
+  margin-bottom: 4px;
+}
+.chord-line.chords-only .chord-lyric {
+  display: none;
+}

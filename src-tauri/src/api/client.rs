@@ -132,6 +132,39 @@ impl<R: Runtime> BridgeClient<R> {
         }
         result
     }
+
+    /// `GetSongChordsHTML` (`02` §4): the on-screen chord chart, in `key`,
+    /// standard chords, one column. The HTML is untrusted; the UI reads it
+    /// as data and never inserts it into the page.
+    pub async fn chords_html(
+        &self,
+        song_number: &str,
+        slug: &str,
+        key: &str,
+    ) -> Result<String, ApiError> {
+        check_ids(song_number, slug)?;
+        let key = crate::keys::normalize(key)
+            .ok_or_else(|| ApiError::Unexpected(format!("unsupported key {key:?}")))?;
+        let mut req = BridgeRequest::get(
+            "/api/GetSongChordsHTML",
+            chord_sheet_page(song_number, slug),
+        )
+        .query("songNumber", song_number)
+        .query("key", key);
+        for (k, v) in chords_html_params() {
+            req = req.query(k, v);
+        }
+        self.send(req, |r| parse_json(&r)).await
+    }
+}
+
+/// `GetSongChordsHTML` parameters after `songNumber` and `key`, as captured.
+fn chords_html_params() -> [(&'static str, &'static str); 3] {
+    [
+        ("style", "Standard"),
+        ("columns", "1"),
+        ("enableFontCustomization", "1"),
+    ]
 }
 
 impl<R: Runtime> SongSelect for BridgeClient<R> {
@@ -205,6 +238,12 @@ mod tests {
             ["numPerPage", "search", "page", "expandToAllSongs", "cat"]
         );
         assert_eq!(f[2].1, "1");
+    }
+
+    #[test]
+    fn chords_html_params_match_capture() {
+        let names: Vec<_> = chords_html_params().iter().map(|(k, _)| *k).collect();
+        assert_eq!(names, ["style", "columns", "enableFontCustomization"]);
     }
 
     #[test]

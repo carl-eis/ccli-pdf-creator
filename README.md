@@ -57,8 +57,10 @@ and chart settings are kept. Your version is shown at the bottom of
    away, a name shows matches to pick from. Drag a row's grip to reorder.
 3. Select a song to choose its keys. The original key is pre-selected and
    underlined. **Nashville Chart**, under the keys, adds a number chart
-   (saved as `… (Numbers).pdf`). **Chart for this song** gives it its own
-   columns or text size.
+   (saved as `… (Numbers).pdf`). Tick **Show chords** above the lyrics to
+   see the chords in the original key, which helps tell apart versions with
+   the same words. **Chart for this song** gives it its own columns or text
+   size.
 4. In **Output & chart defaults**, choose the folder, service date (next
    Sunday by default), an optional setlist name and the chord style. It lists
    the exact files that will be written.

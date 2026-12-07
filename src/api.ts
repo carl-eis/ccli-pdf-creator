@@ -196,6 +196,9 @@ export const api = {
     invoke<SearchPage>("search_songs", { query, page }),
   getSong: (songNumber: string, slug: string) =>
     invoke<SongView>("get_song", { songNumber, slug }),
+  /** SongSelect's chord chart HTML. Untrusted: parse it with `chordChart`. */
+  getChordChart: (songNumber: string, slug: string, key: string) =>
+    invoke<string>("get_chord_chart", { songNumber, slug, key }),
   resolveSongNumber: (songNumber: string) =>
     invoke<SongView>("resolve_song_number", { songNumber }),
   defaultServiceDate: () => invoke<string>("default_service_date"),

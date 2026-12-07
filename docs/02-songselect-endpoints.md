@@ -183,6 +183,8 @@ The HTML's stylesheet is the ChordPro→HTML renderer CSS (`ChordSheet_v21.css` 
 - `.cproSongLine`, `.chord` / `.chordLyrics` / `.chordWrapper` — lyric lines with chord names
 - `.cproComment`, `.lyricsOnly`, `.chordsOnly`, `.twoColumn`, `.cproPageBreak` — layout variants
 
+**Used by the app** for the lyrics pane's **Show chords** (`chords_html` in `api/client.rs`): one throttled request in the song's original key (`style=Standard&columns=1&enableFontCustomization=1`), only when the user ticks the box, cached per song for the session. Observed nesting: `pre.cproSongBody > span.cproSongSection` (label in its first `span.cproComment`) `> span.cproSongLine` (`chordsOnly` when there are no words), whose children are `span.chordWrapper` (`code.chord` + `span.chordLyrics`), bare text nodes (words with no chord over them) and `span.cproDirectionWrapper` (`span.cproDirection`, e.g. a repeat mark). The UI parses the payload with `DOMParser` into that structure and renders only the text; the HTML is never inserted into the page.
+
 **Takeaway:** the PDF is generated **from this HTML** server-side. If we ever need to avoid `GetSongChordsPdf` edge cases, `GetSongChordsHTML` gives us the same content to render/print locally (e.g. via Tauri's webview). For phase 1, `GetSongChordsPdf` remains the simplest download path.
 
 ---

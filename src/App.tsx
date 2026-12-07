@@ -17,6 +17,7 @@ import { SettingsPane } from "./components/SettingsPane";
 import { SignInGate } from "./components/SignInGate";
 import { RowProblem, SongDetail } from "./components/SongDetail";
 import { SongPicker } from "./components/SongPicker";
+import { chordChartCache } from "./chordChart";
 import { searchCache } from "./searchCache";
 import { rowRunLabel, type RunState } from "./run";
 import {
@@ -295,6 +296,7 @@ function App() {
           }
           onRematch={() => dispatch({ type: "unresolve", id: sel.id })}
           onRemove={() => remove(sel.id)}
+          onError={handleError}
         />
       ) : status === "needsMatch" ? (
         <SongPicker
@@ -344,6 +346,7 @@ function App() {
         onLogin={() => void session.login()}
         onLogout={() => {
           searchCache.clear();
+          chordChartCache.clear();
           void session.logout();
         }}
         theme={theme}
