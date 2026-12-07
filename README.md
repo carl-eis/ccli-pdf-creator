@@ -188,6 +188,9 @@ The version lives in `package.json` only. `tauri.conf.json` reads it from
 there, and `npm version` copies it into `Cargo.toml` and `Cargo.lock`
 (`scripts/sync-version.mjs`; CI fails if they ever disagree).
 
+In Claude Code, `/release [patch|minor|major]` does all of this, including the
+release notes (`.claude/commands/release.md`). By hand:
+
 1. On `master`, with CI green: `npm version 0.2.0` (or `patch` / `minor`).
    This bumps every version, commits, and tags `v0.2.0`.
 2. `git push --follow-tags`.
