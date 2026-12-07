@@ -24,7 +24,7 @@ Get the installer for your computer from the
 | Mac (Apple Silicon or Intel) | `CCLI.Downloader_<version>_universal.dmg` |
 
 > The installers aren't code-signed yet, so Windows and macOS warn you the
-first time. This can be safely ignored.
+> first time. This can be safely ignored.
 
 ## Windows
 
@@ -40,8 +40,6 @@ then open it. When macOS says it can't check the app, click **Done**. Go to
 next to CCLI Downloader, and confirm. (On macOS 14 or older: right-click the
 app, choose **Open**, then **Open** again.) If it still won't open, run this
 once in Terminal:
-
-
 
 ```sh
 xattr -dr com.apple.quarantine "/Applications/CCLI Downloader.app"
