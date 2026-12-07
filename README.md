@@ -1,7 +1,6 @@
 # CCLI Downloader
 
-Download a whole setlist of chord charts from
-[CCLI SongSelect](https://songselect.ccli.com) in one go.
+Download a setlist of chord charts from CCLI SongSelect in one go.
 
 ![CCLI Downloader: a setlist on the left, the selected song's keys and lyrics on the right](docs/screenshots/01-main.png)
 
