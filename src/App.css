@@ -479,6 +479,25 @@ p {
 .pane-head .muted {
   font-size: 13px;
 }
+/* "Start a new list?" under the setlist header. */
+.confirm-strip {
+  padding: 12px 20px 14px;
+  border-bottom: 2px solid var(--color-divider);
+  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  font-size: 13px;
+}
+.confirm-strip p {
+  margin: 0 0 10px;
+}
+.confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.confirm-actions .btn {
+  font-size: 13px;
+  padding: 6px 12px;
+}
 .setlist-scroll {
   flex: 1;
   overflow: auto;

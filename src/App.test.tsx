@@ -702,7 +702,21 @@ describe("Saved set lists", () => {
     expect(
       screen.getByRole("button", { name: /Song 01: No One/ }),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Discard changes?" }));
+    const ask = screen.getByRole("alertdialog", { name: "Start a new list?" });
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /Song 01: No One/ }),
+    ).toBeInTheDocument();
+    fireEvent.click(newButton);
+    fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    fireEvent.click(newButton);
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Discard and start new",
+      }),
+    );
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: /Song 01/ })).toBeNull(),
     );
