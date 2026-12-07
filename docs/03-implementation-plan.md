@@ -2,6 +2,8 @@
 
 _Status: drafted 2026-12-07 after the requirements interview. Builds on `01-app-investigation.md` (goals, account-safety rules) and `02-songselect-endpoints.md` (API reference)._
 
+**Progress (2026-12-07):** Phase 0 ✅ done (macOS CI job not yet run, see below). Phase 1 ✅ done **on Windows**; the only open item is the macOS check (bridge IPC + login persistence on WKWebView). **Next:** Phase 2 (Rust core). See the progress log at the end of this document.
+
 ---
 
 ## 1. Finalised requirements (interview decisions)
@@ -12,7 +14,7 @@ _Status: drafted 2026-12-07 after the requirements interview. Builds on `01-app-
 | Platforms | **Windows + macOS**. Linux is not targeted, though nothing should block it. |
 | Stack | Tauri 2, Rust backend, React 19 + TypeScript + Vite frontend (unchanged from `01`). |
 | HTTP layer | **In-webview fetch.** All SongSelect requests run as `fetch()` inside a Tauri webview sitting on `songselect.ccli.com`. Rust doesn't send HTTP to SongSelect itself; it orchestrates, throttles and writes files. (Replaces the reqwest + cookie-lift approach in `01` and `02`.) |
-| Login | The user signs in on SongSelect's own pages inside that webview. **The session persists** across launches in the webview's own profile, and `user/Ping` on launch decides whether to show the login. |
+| Login | The user signs in on SongSelect's own pages inside that webview. **The session persists** across launches in the webview's own profile, and `GetProfileDetails.signedIn` on launch decides whether to show the login (`user/Ping` can't: it returns 200 when signed out). |
 | Song lookup | Each row is a **song name** (resolved via `GetSongSearchResults`, then the user picks the exact match) **or a CCLI number** (no picker needed). |
 | Setlist entry | **Form rows only** in v1: add, remove, drag to reorder, and set one or more keys per row. |
 | Keys | The picker **mirrors the key strings SongSelect accepts** (recorded in Phase 1). It defaults to `GetSongDetails.defaultKey[0]`. |
@@ -65,7 +67,7 @@ Response envelope `payload` → `numResults`, `page`, `numPerPage`, `availableFi
 │   Chart options · Output · Progress/summary               │
 │        │ invoke() / Channel<ProgressEvent>                │
 │ Rust core                                                 │
-│   session::  login state, Ping, show/hide session window  │
+│   session::  login state (profile), show/hide session win │
 │   bridge::   request → session webview (eval JS),         │
 │              response ← IPC callback (nonce-correlated)   │
 │   api::      typed SongSelect calls + envelope parsing    │
@@ -88,8 +90,8 @@ Response envelope `payload` → `numResults`, `page`, `numPerPage`, `availableFi
 
 ### Account-safety rules (from `01`, enforced in `throttle::`)
 - Strictly one in-flight request. Each gap between requests is a random 2–5 s, with a floor that can't be configured lower.
-- On `401`, `403`, `429`, a Cloudflare interstitial (HTML where JSON or a PDF was expected), or `isSuccess:false` with an auth message: **pause the batch, `Ping`, and show the problem to the user**. Never retry automatically more than once.
-- Run `Ping` before each batch. A single session is reused for the whole run.
+- On `401`, `403`, `429`, a Cloudflare interstitial (HTML where JSON or a PDF was expected), or `isSuccess:false` with an auth message: **pause the batch, re-check the profile (`signedIn`), and show the problem to the user**. Never retry automatically more than once.
+- Check `GetProfileDetails.signedIn` before each batch (`Ping` returns 200 even when signed out). A single session is reused for the whole run.
 
 ---
 
@@ -101,10 +103,11 @@ Each phase ends with a working, committed state. Tick the boxes as we go.
 - [x] Add `.gitignore` (build output, `.env*`, `*.har`, `*.raw.txt`, `docs/captures/raw/`, `.playwright-cli/`). The existing `docs/*.txt` captures were **redacted** (cookies, antiforgery tokens, JWTs, signed asset URLs → `<REDACTED>`), so they can be committed as reference and fixtures. **Convention:** save new raw captures as `*.raw.txt` or `*.har`, and redact them before renaming or committing.
 - [x] Scaffold Tauri 2 + React 19 + TS + Vite (`create-tauri-app`) at the repo root (`src/` and `src-tauri/`).
 - [x] Tooling: **npm** (chosen), ESLint + Prettier, `cargo fmt` + `clippy`, Vitest, `cargo test`.
-- [x] GitHub Actions CI (`.github/workflows/ci.yml`): lint + test on Windows and macOS (builds come in Phase 5). _Not yet run on GitHub._
+- [x] GitHub Actions CI (`.github/workflows/ci.yml`): lint + test on Windows and macOS (builds come in Phase 5). _Windows job green. The macOS job has not run yet: GitHub did not assign a hosted macOS runner ("not acquired… capacity constraints")._
 - [x] Default branch: **`master`** (remote already created with it; kept).
 
 **Exit:** `npm run tauri dev` opens an empty window on Windows and macOS, and CI is green.
+_Status: met on Windows (dev window opens, CI Windows job green). macOS not yet verified._
 
 ### Phase 1 — Bridge spike & API confirmation (highest risk first)
 - [ ] Session window: open `https://songselect.ccli.com`, persistent data dir (Windows `data_directory`; macOS check `data_store_identifier` or the default persistent store). Confirm the login survives an app restart on **both** OSes. _Windows: login persists across restarts with the default profile (no custom data dir needed). **macOS still to test.**_
@@ -118,16 +121,23 @@ Each phase ends with a working, committed state. Tick the boxes as we go.
 - [x] Update `02-songselect-endpoints.md` with all of the above (search section; mark the reqwest approach as superseded).
 
 **Exit:** the steps above work on Windows and macOS from a dev build, and `02` is complete. **If in-webview fetch can't be made to work**, fall back to reqwest + cookie lift (the `01`/`02` design) and record why.
+_Status: met on Windows. The in-webview fetch approach works, so the reqwest fallback is not needed. macOS still to verify: run `npm run tauri dev`, sign in, click **Profile**, restart, click **Profile** again._
+
+**What Phase 1 built** (to be reshaped in Phase 2):
+- `src-tauri/src/bridge/`: `bridge.js` (injected helper: `fetch` with `redirect: "manual"`, antiforgery token from `GetProfileDetails`, retry once on 409, base64 for bytes), `mod.rs` (`request()`, `diagnose()`, `bridge_reply`, reply validation), `pending.rs` (nonce correlation).
+- `src-tauri/src/session.rs`: hidden session window (default persistent profile), show/hide/status commands; closing it hides it.
+- `src-tauri/build.rs` + `capabilities/`: app ACL manifest; `songselect-bridge.json` grants the remote origin only `allow-bridge-reply`.
+- `src-tauri/src/spike.rs` + `src/spike/SpikePanel.tsx`: throwaway investigation commands and UI (profile, ping, details, PDF, search, key probe, bundle scan). Results are echoed to the dev log via `spike_log`; `CCLI_SPIKE_SELFTEST=1` runs Profile/Ping/Diagnose at startup. **Remove these once Phase 3's UI replaces them.**
 
 ### Phase 2 — Rust core
-- [ ] `api::` typed models (serde) for the envelope, search items, song details and products. Map errors to `ApiError { SessionExpired, Challenged, NotAuthorized(product), RateLimited, NotFound, Network, Unexpected }`.
+- [ ] `api::` typed models (serde) for the envelope, profile, search items, song details and products. Map errors to `ApiError { SessionExpired, Challenged, NotAuthorized(product), RateLimited, NotFound, Network, Unexpected }`. `opaqueRedirect` → `SessionExpired`; a fast non-envelope `403` → `Challenged`/rejected (seen when `slug` is missing).
 - [ ] `throttle::` single-flight queue with jitter and backoff. Unit-test it with a fake clock.
 - [ ] `naming::`
   - Number padding: 2 digits (3 if more than 99 rows). Multi-key rows get `NN.k` (k from 1).
   - Title sanitising for Windows and macOS (`<>:"/\|?*`, trailing dots and spaces, reserved names such as `CON`), with a length cap.
   - Folder: `YYYY-MM-DD` + optional ` - <name>`. Next-Sunday default.
   - Skip-existing check.
-- [ ] `batch::` builds the plan from resolved rows, runs `Ping`, then for each row calls details (authorization check, default key) and then the PDF for each key, emitting `ProgressEvent { item, status, message }`. It supports cancel and pause-on-challenge.
+- [ ] `batch::` builds the plan from resolved rows, checks `GetProfileDetails.signedIn` (not `Ping`, see `02` §10.2), then for each row calls details (authorization check, default key) and then the PDF for each key, emitting `ProgressEvent { item, status, message }`. It supports cancel and pause-on-challenge.
 - [ ] Unit tests: naming and sanitising, envelope parsing (fixtures from the captures, **redacted**), key normalisation, plan building.
 
 **Exit:** `cargo test` is green, and a dev-only command downloads a hard-coded 3-song setlist into a dated folder.
@@ -182,3 +192,14 @@ Paste-a-list parser · save/load named setlists · Planning Center Services impo
 | Account flagged for automation | Single-flight requests, human pacing, stop-on-challenge, and a real browser session (`01` Caveat 3). |
 | Secrets in the repo | Raw captures gitignored from Phase 0. Fixtures redacted. No cookies are ever logged. |
 | Unsigned builds put off the team | README walkthrough now, Phase 6 later. |
+
+---
+
+## 6. Progress log
+
+| Date | Commit(s) | Summary |
+| --- | --- | --- |
+| 2026-12-07 | `34689c7` | Docs 01–03 committed. |
+| 2026-12-07 | `8610126` | Phase 0: Tauri 2 + React 19 scaffold, ESLint/Prettier/Vitest, cargo fmt/clippy/test, CI (Windows ✅, macOS runner not acquired), `.gitattributes` for LF. npm chosen (pnpm shim broken locally). Branch stays `master`. |
+| 2026-12-07 | `975da6f` | Phase 1: SongSelect bridge (session webview + injected fetch helper + `bridge_reply` remote capability), spike commands and panel. Antiforgery source, login detection, key strings, chart styles and CSS builder found in SongSelect's frontend code. |
+| 2026-12-07 | `aaf40c8` | Phase 1 live results on Windows, signed in: PDF download, details, search, number→slug via search, login persists across restart. `slug` required on `GetSongDetails`. |
