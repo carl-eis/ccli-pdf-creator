@@ -1,13 +1,21 @@
 name: Release
 
-# Push a tag `vX.Y.Z` (matching package.json) to build the installers and
-# attach them to a **draft** GitHub Release; review it and click Publish.
-# "Run workflow" (manual) builds the same installers as workflow artifacts
-# without touching Releases, to try the pipeline out.
+# Builds the Windows and macOS installers. Three ways to run it:
+# - Push a tag `vX.Y.Z` (matching package.json): the installers go on a
+#   **draft** GitHub Release for that tag; review it and click Publish.
+# - "Run workflow" on master with "Create a draft release" ticked: the same,
+#   but the workflow tags `v<package.json version>` itself.
+# - "Run workflow" without it: installers are uploaded as workflow artifacts
+#   only, to try the pipeline out. Releases aren't touched.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      release:
+        description: Create a draft release (tags v<package.json version>; run from master)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -17,8 +25,37 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Manual release runs only: tag this commit `v<package.json version>`.
+  # Tags pushed with GITHUB_TOKEN don't start workflows, so this doesn't
+  # trigger a second, tag-push run (nor does publishing the draft later).
+  tag:
+    name: Create tag
+    if: github.event_name == 'workflow_dispatch' && inputs.release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check and push the tag
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/master" ]; then
+            echo "::error::Create releases from master (this run is on $GITHUB_REF)."
+            exit 1
+          fi
+          node scripts/sync-version.mjs --check
+          tag="v$(node -p "require('./package.json').version")"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "::error::$tag already exists. Bump the version in package.json first (npm version)."
+            exit 1
+          fi
+          git tag "$tag"
+          git push origin "refs/tags/$tag"
+          echo "Created $tag"
+
   build:
     name: Build (${{ matrix.name }})
+    needs: tag
+    # Runs when the tag job succeeded or was skipped (not a manual release).
+    if: ${{ !failure() && !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -66,12 +103,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-          releaseName: CCLI Downloader __VERSION__
+          # A tag push uses its tag; a manual release run uses the tag the
+          # `tag` job made; otherwise no release (empty tagName).
+          tagName: ${{ (github.ref_type == 'tag' && github.ref_name) || (inputs.release && 'v__VERSION__') || '' }}
+          releaseName: CCLI Downloader v__VERSION__
           releaseBody: |
             Installers for the worship team. These builds are **not code-signed**,
             so Windows and macOS will warn the first time you open them; the
-            [README](https://github.com/${{ github.repository }}#installing)
+            [README](https://github.com/${{ github.repository }}#download-and-install)
             walks through it.
 
             - **Windows:** `CCLI.Downloader_*_x64-setup.exe` (recommended) or the `.msi`.
@@ -80,8 +119,8 @@ jobs:
           prerelease: false
           args: ${{ matrix.args }}
 
-      - name: Upload installers (manual runs)
-        if: github.ref_type != 'tag'
+      - name: Upload installers (test runs)
+        if: github.ref_type != 'tag' && !inputs.release
         uses: actions/upload-artifact@v4
         with:
           name: installers-${{ matrix.os }}
