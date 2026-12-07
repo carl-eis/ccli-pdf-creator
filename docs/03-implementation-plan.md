@@ -89,7 +89,7 @@ Response envelope `payload` → `numResults`, `page`, `numPerPage`, `availableFi
 **Security:** IPC from a remote origin needs a Tauri capability with `remote.urls = ["https://songselect.ccli.com/*"]`. That capability grants **only** `bridge_reply`: no fs, shell or other plugins. Rust treats every reply as untrusted input (size limits, PDF magic-byte check, nonce match).
 
 ### Account-safety rules (from `01`, enforced in `throttle::`)
-- Strictly one in-flight request. Each gap between requests is a random 2–5 s, with a floor that can't be configured lower.
+- Strictly one in-flight request. Each gap between requests is a random 2–5 s (3–7 s during a download batch, after SongSelect rate-limited long batches at 2–5 s), with a floor that can't be configured lower.
 - On `401`, `403`, `429`, a Cloudflare interstitial (HTML where JSON or a PDF was expected), or `isSuccess:false` with an auth message: **pause the batch, re-check the profile (`signedIn`), and show the problem to the user**. Never retry automatically more than once.
 - Check `GetProfileDetails.signedIn` before each batch (`Ping` returns 200 even when signed out). A single session is reused for the whole run.
 

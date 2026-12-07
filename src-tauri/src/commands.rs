@@ -215,7 +215,7 @@ pub async fn download_setlist<R: Runtime>(
         t
     };
     *last.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(plan.dir.clone());
-    let client = BridgeClient::with_cancel(app, token.clone());
+    let client = BridgeClient::for_batch(app, token.clone());
     let summary = batch::run(&client, &plan, &token, |e| {
         let _ = on_event.send(e);
     })
@@ -319,8 +319,9 @@ pub fn dev_sample_selftest<R: Runtime>(app: AppHandle<R>) {
             let (rows, output) = dev_sample(&app)?;
             let plan = batch::build_plan(&rows, &output, &ChartOptions::default())
                 .map_err(|e| e.to_string())?;
-            let client = BridgeClient::new(app.clone());
-            let summary = batch::run(&client, &plan, &CancelToken::default(), |e| {
+            let token = CancelToken::default();
+            let client = BridgeClient::for_batch(app.clone(), token.clone());
+            let summary = batch::run(&client, &plan, &token, |e| {
                 eprintln!(
                     "[dev-sample] {}",
                     serde_json::to_string(&e).unwrap_or_default()

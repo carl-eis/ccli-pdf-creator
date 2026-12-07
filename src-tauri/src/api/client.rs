@@ -8,7 +8,7 @@ use tauri::{AppHandle, Manager, Runtime};
 use super::chart::ChartOptions;
 use super::{ApiError, Profile, SearchItem, SearchPage, SongDetails, parse_json, parse_pdf};
 use crate::bridge::{self, BridgeRequest, page_url};
-use crate::throttle::{CancelToken, Throttle};
+use crate::throttle::{CancelToken, Pace, Throttle};
 
 pub const SEARCH_PAGE_SIZE: u32 = 10;
 
@@ -89,17 +89,25 @@ fn check_ids(song_number: &str, slug: &str) -> Result<(), ApiError> {
 pub struct BridgeClient<R: Runtime> {
     app: AppHandle<R>,
     cancel: Option<CancelToken>,
+    pace: Pace,
 }
 
 impl<R: Runtime> BridgeClient<R> {
+    /// For interactive lookups, at the browsing pace.
     pub fn new(app: AppHandle<R>) -> Self {
-        Self { app, cancel: None }
+        Self {
+            app,
+            cancel: None,
+            pace: Pace::Browse,
+        }
     }
 
-    pub fn with_cancel(app: AppHandle<R>, cancel: CancelToken) -> Self {
+    /// For a download batch: cancellable, at the slower download pace.
+    pub fn for_batch(app: AppHandle<R>, cancel: CancelToken) -> Self {
         Self {
             app,
             cancel: Some(cancel),
+            pace: Pace::Download,
         }
     }
 
@@ -110,7 +118,7 @@ impl<R: Runtime> BridgeClient<R> {
     ) -> Result<T, ApiError> {
         let throttle = self.app.state::<Throttle>();
         let mut permit = throttle
-            .acquire(self.cancel.as_ref())
+            .acquire_paced(self.cancel.as_ref(), self.pace)
             .await
             .map_err(|_| ApiError::Cancelled)?;
         let result = bridge::request(&self.app, req)

@@ -85,7 +85,8 @@ what's left.
   Rust side tells that window what to fetch, checks the replies and writes the
   files.
 - **It behaves like a person clicking through the site:** one request at a
-  time, a random 2–5 seconds apart, and it stops (rather than retrying) if
+  time, a random 2–5 seconds apart while you look songs up and 3–7 seconds
+  apart while downloading, and it stops (rather than retrying) if
   SongSelect refuses a request or asks you to sign in again.
 
 More detail is in [`docs/`](docs/):
