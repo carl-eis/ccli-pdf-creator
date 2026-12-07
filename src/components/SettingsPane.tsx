@@ -204,6 +204,8 @@ export function SettingsPane({
           </>
         )}
       </section>
+
+      <p className="app-version muted">CCLI Downloader v{__APP_VERSION__}</p>
     </div>
   );
 }

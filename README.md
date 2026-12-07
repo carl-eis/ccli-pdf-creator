@@ -3,6 +3,8 @@
 A desktop app for worship team musicians that downloads a whole setlist of
 chord charts from [CCLI SongSelect](https://songselect.ccli.com) in one go.
 
+![CCLI Downloader: a setlist on the left, the selected song's keys and lyrics on the right](docs/screenshots/01-main.png)
+
 You list the songs for a service, by name or CCLI number, and pick the key or
 keys each one should be in. The app then saves every chord chart PDF into a
 dated folder, numbered in setlist order:
@@ -43,13 +45,79 @@ More detail is in [`docs/`](docs/):
 - [`03-implementation-plan.md`](docs/03-implementation-plan.md): the plan and
   progress log.
 
+## Installing
+
+Download the installer for your computer from the
+[latest release](https://github.com/carl-eis/ccli-pdf-creator/releases/latest):
+
+| Computer                     | File                                      |
+| ---------------------------- | ----------------------------------------- |
+| Windows 10 or 11             | `CCLI.Downloader_<version>_x64-setup.exe` |
+| Mac (Apple Silicon or Intel) | `CCLI.Downloader_<version>_universal.dmg` |
+
+The installers are **not code-signed** yet, so Windows and macOS warn you the
+first time. That's expected. Here's how to get past it.
+
+### Windows
+
+1. Run the `-setup.exe`. If **"Windows protected your PC"** appears, click
+   **More info**, then **Run anyway**.
+2. The installer installs just for you and doesn't need an administrator.
+   Start **CCLI Downloader** from the Start menu.
+
+(The `.msi` installs the same app, for anyone who prefers MSI.)
+
+### macOS
+
+1. Open the `.dmg` and drag **CCLI Downloader** into **Applications**.
+2. Open it from Applications. The first time, macOS says it can't check the
+   app for malicious software. Click **Done** (or **OK**), not **Move to Bin**.
+3. Open **System Settings → Privacy & Security**, scroll down to the message
+   about CCLI Downloader, click **Open Anyway** and confirm with your
+   password. On macOS 14 or older you can instead right-click the app in
+   Applications, choose **Open**, then **Open** again.
+
+If macOS still won't open it, run this once in Terminal:
+
+```sh
+xattr -dr com.apple.quarantine "/Applications/CCLI Downloader.app"
+```
+
+### Updating
+
+There's no auto-update yet. Install the newer version over the old one; your
+sign-in, output folder and chart settings are kept. The version you have is
+shown at the bottom of **Output & chart defaults**.
+
+## Using it
+
+1. Click **Open SongSelect sign-in**. A SongSelect window opens. Sign in
+   there and pick your organisation if asked. The window hides itself once
+   you're signed in, and you stay signed in next time you open the app.
+2. Add songs with the box under the setlist. A CCLI number is looked up
+   straight away; a name opens a list of matches to pick the right song from.
+   Drag the grip on a row to reorder.
+3. Select a song to choose one or more keys. The original key is pre-selected
+   and underlined. Under **Chart for this song** you can give it its own
+   columns and text size.
+4. Open **Output & chart defaults** to set the chart style, columns, font and
+   size, the output folder, the service date (defaults to next Sunday) and an
+   optional setlist name. It lists the exact file names that will be written.
+5. Click **Download all** in the bar at the bottom. Charts download one at a
+   time, a few seconds apart, so a 6-song setlist takes about a minute.
+6. When it's done, **Open folder** shows the files. If anything failed,
+   **Retry failed** fetches just those; files already there are skipped.
+
+If SongSelect signs you out or pushes back mid-run, the download pauses and
+tells you what to do (sign in again, or wait a few minutes) and then
+**Continue**. It never retries on its own. The moon/sun button switches
+between light and dark.
+
 ## Status
 
-This is a work in progress, tested on Windows so far. The core downloader
-(Phase 2) and the setlist UI (Phase 3) are built. The **"Download all"
-button and progress view (Phase 4) are not built yet.** Until then, the only
-way to download is the dev sample described below. There are no installers
-yet either (Phase 5).
+The app is feature-complete for v1 and tested on Windows. macOS builds are
+produced by CI but haven't been tried by hand yet. See the
+[implementation plan](docs/03-implementation-plan.md) for what's left.
 
 ## Running it locally
 
@@ -75,22 +143,7 @@ The first run compiles the Rust side, which takes a few minutes. Later runs
 are much faster. The frontend hot-reloads while the app is open. Rust changes
 trigger a rebuild and restart.
 
-### First use
-
-1. Click **Open SongSelect sign-in**. A SongSelect window opens. Sign in
-   there and pick your organisation if asked. The window hides itself once
-   you're signed in.
-2. Add songs with the box under the setlist. A CCLI number is looked up
-   straight away; a name opens a list of matches to pick the right song from.
-   Drag the grip on a row to reorder.
-3. Select a song to choose one or more keys. The original key is pre-selected
-   and underlined. Under **Chart for this song** you can give it its own
-   columns and text size.
-4. Open **Output & chart defaults** to set the chart style, columns, font and
-   size, the output folder, the service date (defaults to next Sunday) and an
-   optional setlist name. It lists the exact file names that will be written.
-5. Click **Download all** in the bar at the bottom. The moon/sun button next
-   to **Log out** switches between light and dark.
+Then follow [Using it](#using-it) above.
 
 ### Dev-only: download a sample setlist
 
@@ -121,15 +174,35 @@ query strings or response bodies.
 | Frontend tests (Vitest)   | `npm test`                                                               |
 | Lint / format / typecheck | `npm run lint`, `npm run format`, `npm run typecheck`                    |
 | Rust tests                | `cd src-tauri && cargo test`                                             |
+| Regenerate app icons      | `npm run icons` (from `app-icon.svg`)                                    |
+| Build installers locally  | `npm run tauri build`                                                    |
 | Rust format / lint        | `cd src-tauri && cargo fmt && cargo clippy --all-targets -- -D warnings` |
 
 CI (`.github/workflows/ci.yml`) runs all of the above on Windows and macOS.
 Run `npm run build` once before `cargo clippy` or `cargo test` on a fresh
 clone, because the Rust build expects the `dist/` folder to exist.
 
+### Releasing
+
+The version lives in `package.json` only. `tauri.conf.json` reads it from
+there, and `npm version` copies it into `Cargo.toml` and `Cargo.lock`
+(`scripts/sync-version.mjs`; CI fails if they ever disagree).
+
+1. On `master`, with CI green: `npm version 0.2.0` (or `patch` / `minor`).
+   This bumps every version, commits, and tags `v0.2.0`.
+2. `git push --follow-tags`.
+3. The **Release** workflow (`.github/workflows/release.yml`) builds the
+   Windows `.exe` + `.msi` and the universal macOS `.dmg`, and attaches them
+   to a **draft** GitHub Release. Check it, edit the notes, then **Publish**.
+
+To try the build pipeline without releasing, run the Release workflow by hand
+from the Actions tab; the installers appear as workflow artifacts.
+
 ### Project layout
 
 ```
+app-icon.svg              source for every app icon size
+scripts/sync-version.mjs  keeps Cargo versions in step with package.json
 src/                      React UI
   App.tsx                 page layout and resolve flow
   api.ts                  typed wrappers over the Rust commands

@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import pkg from "../package.json";
 import App from "./App";
 import type { PlannedFile, ProgressEvent, SetlistRowDto, Summary } from "./api";
 import { searchCache } from "./searchCache";
@@ -263,6 +264,16 @@ describe("App", () => {
     );
     expect(
       screen.getByText("Choose an output folder to see the file names."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the app version from package.json", async () => {
+    await signedInApp();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Output & chart defaults/ }),
+    );
+    expect(
+      screen.getByText(`CCLI Downloader v${pkg.version}`),
     ).toBeInTheDocument();
   });
 

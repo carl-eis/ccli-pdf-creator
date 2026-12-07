@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Source for every app icon size: run `npm run icons` after editing.
+       Colours are the UI's tokens: accent #ec3013, paper #f3f2f2, ink #201e1d. -->
+  <rect width="1024" height="1024" fill="#ec3013"/>
+
+  <!-- A chord chart: chord marks (accent) above lyric lines (ink). -->
+  <rect x="232" y="152" width="512" height="640" fill="#f3f2f2"/>
+  <g fill="#ec3013">
+    <rect x="304" y="232" width="72" height="36"/>
+    <rect x="512" y="232" width="72" height="36"/>
+    <rect x="304" y="384" width="72" height="36"/>
+    <rect x="560" y="384" width="72" height="36"/>
+    <rect x="304" y="536" width="72" height="36"/>
+  </g>
+  <g fill="#201e1d">
+    <rect x="304" y="284" width="368" height="40"/>
+    <rect x="304" y="436" width="368" height="40"/>
+    <rect x="304" y="588" width="224" height="40"/>
+  </g>
+
+  <!-- Download badge. -->
+  <rect x="560" y="584" width="296" height="296" fill="#201e1d"/>
+  <g fill="#f3f2f2">
+    <rect x="684" y="636" width="48" height="112"/>
+    <polygon points="620,730 796,730 708,818"/>
+    <rect x="620" y="830" width="176" height="20"/>
+  </g>
+</svg>

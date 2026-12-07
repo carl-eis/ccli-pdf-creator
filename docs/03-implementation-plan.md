@@ -2,7 +2,7 @@
 
 _Status: drafted 2026-12-07 after the requirements interview. Builds on `01-app-investigation.md` (goals, account-safety rules) and `02-songselect-endpoints.md` (API reference)._
 
-**Progress (2026-12-07):** Phase 0 ✅ done (macOS CI job not yet run, see below). Phase 1 ✅ done **on Windows**; the only open item is the macOS check (bridge IPC + login persistence on WKWebView). Phase 2 ✅ done (exit verified live on Windows). Phase 3 ✅ built (automated tests + live startup check on Windows; the interactive exit walkthrough is still to do by hand). Phase 4 ✅ built (automated tests; the manual QA pass with a real setlist is still to do by hand on Windows and macOS). **Next:** Phase 4 manual QA, then Phase 5 (packaging). See the progress log at the end of this document.
+**Progress (2026-12-07):** Phase 0 ✅ done (macOS CI job not yet run, see below). Phase 1 ✅ done **on Windows**; the only open item is the macOS check (bridge IPC + login persistence on WKWebView). Phase 2 ✅ done (exit verified live on Windows). Phase 3 ✅ built (automated tests + live startup check on Windows; the interactive exit walkthrough is still to do by hand). Phase 4 ✅ built (automated tests; the manual QA pass with a real setlist is still to do by hand on Windows and macOS). Phase 5 ✅ built (release workflow, icon, single-source version, team README); tagging v0.1.0 is still to do by hand. **Next:** Phase 4 manual QA, then tag v0.1.0 and the clean-machine install check. See the progress log at the end of this document.
 
 ---
 
@@ -171,12 +171,13 @@ _Status: built and covered by component/unit tests (13 frontend, 75 Rust). Live 
 **Exit:** a real Sunday setlist downloads end to end on both OSes, and the failure paths have been checked: kill the session mid-run, use a bad CCLI number, and pick an unauthorized product.
 
 ### Phase 5 — Packaging & team release (unsigned)
-- [ ] `tauri-apps/tauri-action` workflow on tag push builds Windows (`.msi` + NSIS `.exe`) and macOS (universal `.dmg`) and attaches them to a draft GitHub Release.
-- [ ] App icon, product name and version taken from a single source.
-- [ ] `README` for the team: install, the SmartScreen "More info → Run anyway" and macOS "right-click → Open" / `xattr` steps, how to log in, and the basic workflow.
-- [ ] Release v0.1.0.
+- [x] `tauri-apps/tauri-action` workflow on tag push builds Windows (`.msi` + NSIS `.exe`) and macOS (universal `.dmg`) and attaches them to a draft GitHub Release. _`.github/workflows/release.yml`: `v*` tags → draft Release; a manual run builds the same installers as workflow artifacts without a release. It checks first that the tag matches the app version. macOS gets an ad-hoc signature (`bundle.macOS.signingIdentity: "-"`) so Apple Silicon doesn't call the unsigned app "damaged". NSIS installs per-user (no admin)._
+- [x] App icon, product name and version taken from a single source. _Version: `package.json` only. `tauri.conf.json` has `"version": "../package.json"`, `scripts/sync-version.mjs` copies it into `Cargo.toml`/`Cargo.lock` (run by `npm version`; `npm run version:check` in CI), and Vite injects it into the UI (shown under Output & chart defaults). Icon: `app-icon.svg` (UI accent/paper/ink colours) → `npm run icons`. Product name: `productName` in `tauri.conf.json`._
+- [x] `README` for the team: install, the SmartScreen "More info → Run anyway" and macOS "Open Anyway" / right-click → Open / `xattr` steps, how to log in, and the basic workflow. _Plus maintainer release steps._
+- [ ] Release v0.1.0. _To do by hand: merge to `master`, push tag `v0.1.0` (package.json is already 0.1.0), check the draft Release and publish it._
 
 **Exit:** a team member installs from the Release on a clean machine and downloads a setlist.
+_Status: built. `npm run tauri build` produces both Windows installers locally. The macOS build and the clean-machine install are still to verify; the release workflow hasn't run on GitHub yet._
 
 ### Phase 6 — Optional: signing & auto-update
 - [ ] Apple Developer ID signing + notarization in CI.
@@ -212,4 +213,5 @@ Paste-a-list parser · save/load named setlists · Planning Center Services impo
 | 2026-12-07 | `aaf40c8` | Phase 1 live results on Windows, signed in: PDF download, details, search, number→slug via search, login persists across restart. `slug` required on `GetSongDetails`. |
 | 2026-12-07 | `8359762` | Phase 2: `api`, `throttle`, `naming`, `keys`, `batch`, `commands`; 76 Rust tests; dev 3-song sample downloaded live on Windows. |
 | 2026-12-07 | `e1db030` | Phase 3: session bar, setlist editor with drag-reorder, song picker, key picker, chart options (global + per song), output panel with live file-name preview, persisted settings; bridge readiness gate; spike removed. |
-| 2026-12-07 | _(this commit)_ | Phase 4: Download all, progress panel (per-item status, overall bar, cancel), pause/continue on expired session or pushback, summary with Retry failed and Open folder, up-front chord-chart warnings; `started` event carries file names; `open_output_folder` command. 75 Rust + 26 frontend tests. |
+| 2026-12-07 | `26ada5b` | Phase 4: Download all, progress panel (per-item status, overall bar, cancel), pause/continue on expired session or pushback, summary with Retry failed and Open folder, up-front chord-chart warnings; `started` event carries file names; `open_output_folder` command. 75 Rust + 26 frontend tests. |
+| 2026-12-07 | _(this commit)_ | Phase 5: release workflow (draft Release on `v*` tags, artifacts on manual runs), app icon from `app-icon.svg`, version single-sourced from `package.json` with `sync-version.mjs` + CI check, version shown in the UI, team install/usage README. |
