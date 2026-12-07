@@ -6,9 +6,13 @@
   "permissions": [
     "core:default",
     "opener:default",
+    "dialog:allow-open",
+    "store:default",
     "allow-session-show",
     "allow-session-hide",
     "allow-session-status",
+    "allow-session-login",
+    "allow-session-logout",
     "allow-session-state",
     "allow-search-songs",
     "allow-get-song",
@@ -17,15 +21,6 @@
     "allow-preview-plan",
     "allow-download-setlist",
     "allow-cancel-download",
-    "allow-dev-download-sample",
-    "allow-spike-ping",
-    "allow-spike-log",
-    "allow-spike-profile",
-    "allow-spike-diagnose",
-    "allow-spike-song-details",
-    "allow-spike-search",
-    "allow-spike-download-pdf",
-    "allow-spike-probe-keys",
-    "allow-spike-scan-bundles"
+    "allow-dev-download-sample"
   ]
 }

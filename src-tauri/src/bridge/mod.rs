@@ -27,13 +27,40 @@ pub const BRIDGE_JS: &str = include_str!("bridge.js");
 /// Upper bound for a reply body (base64 of a ~30 MB PDF).
 const MAX_BODY_CHARS: usize = 40 * 1024 * 1024;
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(45);
+/// How long a request waits for the session page to finish loading.
+const READY_WAIT: Duration = Duration::from_secs(20);
 
 /// Shared bridge state, managed by Tauri.
-#[derive(Default)]
 pub struct Bridge {
     pending: Pending<BridgeReply>,
     /// Single-flight: at most one SongSelect request at a time.
     inflight: tokio::sync::Mutex<()>,
+    /// True while a SongSelect page has finished loading in the session
+    /// window (so the injected helper exists).
+    ready: tokio::sync::watch::Sender<bool>,
+}
+
+impl Default for Bridge {
+    fn default() -> Self {
+        Self {
+            pending: Pending::default(),
+            inflight: tokio::sync::Mutex::new(()),
+            ready: tokio::sync::watch::channel(false).0,
+        }
+    }
+}
+
+impl Bridge {
+    pub fn set_ready(&self, ready: bool) {
+        self.ready.send_replace(ready);
+    }
+
+    /// Wait (bounded) until a SongSelect page has loaded. Callers go on to
+    /// the origin check either way, which reports a signed-out session.
+    async fn wait_ready(&self) {
+        let mut rx = self.ready.subscribe();
+        let _ = tokio::time::timeout(READY_WAIT, rx.wait_for(|r| *r)).await;
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -126,6 +153,8 @@ pub enum Body {
 }
 
 #[derive(Debug, Clone)]
+// Diagnostic fields are only read by the dev request log.
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 pub struct BridgeResponse {
     pub status: u16,
     pub redirected: bool,
@@ -138,6 +167,7 @@ pub struct BridgeResponse {
 }
 
 impl BridgeResponse {
+    #[cfg(test)]
     pub fn text(&self) -> Option<&str> {
         match &self.body {
             Body::Text(t) => Some(t),
@@ -257,6 +287,7 @@ async fn call<R: Runtime>(
 ) -> Result<BridgeResponse, BridgeError> {
     let bridge = app.state::<Bridge>();
     let _guard = bridge.inflight.lock().await;
+    bridge.wait_ready().await;
     let webview = session_webview(app)?;
 
     let (id, rx) = bridge.pending.register();
@@ -285,21 +316,40 @@ pub async fn request<R: Runtime>(
 ) -> Result<BridgeResponse, BridgeError> {
     let want_bytes = req.want_bytes;
     let payload = serde_json::to_value(&req).map_err(|e| BridgeError::Eval(e.to_string()))?;
-    call(app, "run", payload, want_bytes, DEFAULT_TIMEOUT).await
+    let result = call(app, "run", payload, want_bytes, DEFAULT_TIMEOUT).await;
+    #[cfg(debug_assertions)]
+    log_result(&req, &result);
+    result
 }
 
-/// Ask the helper for a diagnostic snapshot of the current page (no secrets).
-pub async fn diagnose<R: Runtime>(app: &AppHandle<R>) -> Result<serde_json::Value, BridgeError> {
-    let res = call(
-        app,
-        "diagnose",
-        serde_json::json!({}),
-        false,
-        DEFAULT_TIMEOUT,
-    )
-    .await?;
-    let text = res.text().unwrap_or_default();
-    serde_json::from_str(text).map_err(|e| BridgeError::InvalidReply(e.to_string()))
+/// Dev log line per request: method, path, status and timing. Never query
+/// strings, bodies, cookies or token values.
+#[cfg(debug_assertions)]
+fn log_result(req: &BridgeRequest, result: &Result<BridgeResponse, BridgeError>) {
+    match result {
+        Ok(r) => {
+            let final_path = tauri::Url::parse(&r.final_url)
+                .map(|u| redact_url(&u))
+                .unwrap_or_default();
+            eprintln!(
+                "[bridge] {:?} {} -> {}{} {} ({} ms, redirected: {}, token: {}) {}",
+                req.method,
+                req.path,
+                r.status,
+                if r.opaque_redirect {
+                    " opaque-redirect"
+                } else {
+                    ""
+                },
+                r.content_type,
+                r.elapsed_ms.unwrap_or_default(),
+                r.redirected,
+                r.token_source.as_deref().unwrap_or("-"),
+                final_path,
+            );
+        }
+        Err(e) => eprintln!("[bridge] {:?} {} failed: {e}", req.method, req.path),
+    }
 }
 
 /// The one IPC command the SongSelect origin may call.

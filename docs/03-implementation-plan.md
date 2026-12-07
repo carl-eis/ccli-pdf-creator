@@ -2,7 +2,7 @@
 
 _Status: drafted 2026-12-07 after the requirements interview. Builds on `01-app-investigation.md` (goals, account-safety rules) and `02-songselect-endpoints.md` (API reference)._
 
-**Progress (2026-12-07):** Phase 0 ✅ done (macOS CI job not yet run, see below). Phase 1 ✅ done **on Windows**; the only open item is the macOS check (bridge IPC + login persistence on WKWebView). Phase 2 ✅ done (exit verified live on Windows). **Next:** Phase 3 (UI). See the progress log at the end of this document.
+**Progress (2026-12-07):** Phase 0 ✅ done (macOS CI job not yet run, see below). Phase 1 ✅ done **on Windows**; the only open item is the macOS check (bridge IPC + login persistence on WKWebView). Phase 2 ✅ done (exit verified live on Windows). Phase 3 ✅ built (automated tests + live startup check on Windows; the interactive exit walkthrough is still to do by hand). **Next:** Phase 4 (batch run UI). See the progress log at the end of this document.
 
 ---
 
@@ -145,15 +145,20 @@ _Status: met on Windows. `CCLI_DEV_SAMPLE=1 npm run tauri dev` (or the spike pan
 _Note: the Google Fonts `@import` URLs for the Serif/Monospace/Handwriting families are inferred from the family names in `02` §10.5; only the Open Sans one was captured._
 
 ### Phase 3 — UI: session, setlist, resolve, options
-- [ ] **Session bar:** logged-in state (org/person name if shown), "Log in" / "Log out", and an expired-session prompt.
-- [ ] **Setlist form:** rows of `{ input: name | CCLI#, keys[] }`. Add, remove, drag-reorder (`@dnd-kit`). An input of digits only means a CCLI number.
-- [ ] **Resolve step:** name rows open a picker (title, authors, chord availability, "load more" paging). Once a match is chosen, the row shows `Title (#number)`. Number rows auto-resolve by searching the number (to get the `slug`, which `GetSongDetails` requires), then `GetSongDetails`. Resolving gets the default key and pre-selects it.
-- [ ] **Key picker:** multi-select from the key list confirmed in Phase 1, with the default key marked.
-- [ ] **Chart options:** global columns, font family, font size and style, plus a per-row override popover. Build the `css` parameter in Rust from typed options (no raw CSS from the UI).
-- [ ] **Output:** folder picker (`tauri-plugin-dialog`), service date (defaults to next Sunday), optional setlist name, and a live preview of the folder and file names.
-- [ ] Persist the last folder and chart defaults (`tauri-plugin-store`).
+- [x] **Session bar:** logged-in state (org/person name if shown), "Log in" / "Log out", and an expired-session prompt. _`useSession` re-checks `GetProfileDetails` whenever a SongSelect page finishes loading in the session window (`session-page` event) and hides the window once sign-in completes. "Log in" opens the window on the profile's `signInUrl`; "Log out" follows `signOutUrl` in the hidden window. Both URLs must be HTTPS `*.ccli.com`. Any `sessionExpired` error elsewhere switches the bar to the expired prompt._
+- [x] **Setlist form:** rows of `{ input: name | CCLI#, keys[] }`. Add, remove, drag-reorder (`@dnd-kit`). An input of digits only means a CCLI number.
+- [x] **Resolve step:** name rows open a picker (title, authors, chord availability, "load more" paging). Once a match is chosen, the row shows `Title (#number)`. Number rows auto-resolve by searching the number (to get the `slug`, which `GetSongDetails` requires), then `GetSongDetails`. Resolving gets the default key and pre-selects it. _Results without a chord sheet are shown but disabled. Editing the text or "Change" un-resolves the row._
+- [x] **Key picker:** multi-select from the key list confirmed in Phase 1, with the default key marked. _Minor list when the default key is minor._
+- [x] **Chart options:** global columns, font family, font size and style, plus a per-row override popover. Build the `css` parameter in Rust from typed options (no raw CSS from the UI). _(CSS builder landed in Phase 2: `api/chart.rs`.)_
+- [x] **Output:** folder picker (`tauri-plugin-dialog`), service date (defaults to next Sunday), optional setlist name, and a live preview of the folder and file names. _Preview comes from Rust's `preview_plan` (same code the batch uses) and marks files that already exist (will be skipped)._
+- [x] Persist the last folder and chart defaults (`tauri-plugin-store`, `settings.json`; values are sanitised on load).
+
+Also in this phase:
+- Bridge waits (up to 20 s) for a SongSelect page to finish loading before running a request, so the startup login check no longer races the session window.
+- Phase 1 spike code removed (`spike.rs`, `SpikePanel.tsx`, the bridge's `diagnose`). Dev builds log one line per bridge request (method, path, status, timing; no query strings or bodies). The 3-song sample is still available with `CCLI_DEV_SAMPLE=1`.
 
 **Exit:** a user can log in, build and resolve a 5-song setlist with several keys, and see the exact file names that will be written.
+_Status: built and covered by component/unit tests (13 frontend, 75 Rust). Live on Windows: the app starts and the session bar's login check goes through the bridge (one `GetProfileDetails` call). **Still to do by hand:** the full walkthrough (log in/out, 5 rows mixing names and numbers, several keys, per-song options, folder/date/name preview) on Windows and macOS._
 
 ### Phase 4 — Batch run, progress, recovery
 - [ ] "Download all" button, enabled only when every row is resolved and has at least one key.
@@ -205,4 +210,5 @@ Paste-a-list parser · save/load named setlists · Planning Center Services impo
 | 2026-12-07 | `8610126` | Phase 0: Tauri 2 + React 19 scaffold, ESLint/Prettier/Vitest, cargo fmt/clippy/test, CI (Windows ✅, macOS runner not acquired), `.gitattributes` for LF. npm chosen (pnpm shim broken locally). Branch stays `master`. |
 | 2026-12-07 | `975da6f` | Phase 1: SongSelect bridge (session webview + injected fetch helper + `bridge_reply` remote capability), spike commands and panel. Antiforgery source, login detection, key strings, chart styles and CSS builder found in SongSelect's frontend code. |
 | 2026-12-07 | `aaf40c8` | Phase 1 live results on Windows, signed in: PDF download, details, search, number→slug via search, login persists across restart. `slug` required on `GetSongDetails`. |
-| 2026-12-07 | _(this commit)_ | Phase 2: `api`, `throttle`, `naming`, `keys`, `batch`, `commands`; 76 Rust tests; dev 3-song sample downloaded live on Windows. |
+| 2026-12-07 | `8359762` | Phase 2: `api`, `throttle`, `naming`, `keys`, `batch`, `commands`; 76 Rust tests; dev 3-song sample downloaded live on Windows. |
+| 2026-12-07 | _(this commit)_ | Phase 3: session bar, setlist editor with drag-reorder, song picker, key picker, chart options (global + per song), output panel with live file-name preview, persisted settings; bridge readiness gate; spike removed. |

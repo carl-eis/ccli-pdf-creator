@@ -162,75 +162,8 @@
       });
   }
 
-  // Investigation helper: reports where things live, never token values.
-  function diagnose(req) {
-    var inputs = Array.prototype.map.call(
-      document.querySelectorAll('input[type="hidden"]'),
-      function (i) {
-        return { name: i.name, valueLength: (i.value || "").length };
-      },
-    );
-    var metas = Array.prototype.map.call(
-      document.querySelectorAll("meta[name]"),
-      function (m) {
-        return m.getAttribute("name");
-      },
-    );
-    var scripts = Array.prototype.map.call(
-      document.querySelectorAll("script[src]"),
-      function (s) {
-        return s.src;
-      },
-    );
-    var globals = Object.keys(window).filter(function (k) {
-      return (
-        /token|csrf|antiforgery|config|state|__/i.test(k) &&
-        k !== "__ccliBridge"
-      );
-    });
-    return Promise.all([findToken(true), fetchProfile()]).then(function (both) {
-      var t = both[0];
-      var p = both[1];
-      return reply({
-        id: req.id,
-        status: 200,
-        ok: true,
-        contentType: "application/json",
-        bodyIsBase64: false,
-        body: JSON.stringify({
-          location: window.location.href,
-          title: document.title,
-          readyState: document.readyState,
-          userAgent: navigator.userAgent,
-          jsVisibleCookieNames: document.cookie
-            .split(";")
-            .map(function (c) {
-              return c.split("=")[0].trim();
-            })
-            .filter(Boolean),
-          hiddenInputs: inputs,
-          metaNames: metas,
-          scriptSrcs: scripts,
-          interestingGlobals: globals,
-          antiforgery: {
-            source: t.source,
-            length: t.token ? t.token.length : 0,
-          },
-          hasInitialSSProfile: !!window.initialSSProfile,
-          profile: p.profile
-            ? {
-                signedIn: p.profile.signedIn,
-                subscriptionLevel: p.profile.subscriptionLevel,
-                keys: Object.keys(p.profile),
-              }
-            : { expired: p.expired, status: p.status },
-        }),
-      });
-    });
-  }
-
   Object.defineProperty(window, "__ccliBridge", {
-    value: Object.freeze({ run: run, diagnose: diagnose }),
+    value: Object.freeze({ run: run }),
     writable: false,
     configurable: false,
   });

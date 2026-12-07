@@ -6,6 +6,8 @@ const COMMANDS: &[&str] = &[
     "session_show",
     "session_hide",
     "session_status",
+    "session_login",
+    "session_logout",
     "session_state",
     "search_songs",
     "get_song",
@@ -15,15 +17,6 @@ const COMMANDS: &[&str] = &[
     "download_setlist",
     "cancel_download",
     "dev_download_sample",
-    "spike_ping",
-    "spike_log",
-    "spike_profile",
-    "spike_diagnose",
-    "spike_song_details",
-    "spike_search",
-    "spike_download_pdf",
-    "spike_probe_keys",
-    "spike_scan_bundles",
 ];
 
 fn main() {
