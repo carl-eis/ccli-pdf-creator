@@ -1,0 +1,46 @@
+# Dependencies & build output
+node_modules/
+dist/
+dist-ssr/
+target/
+src-tauri/target/
+src-tauri/gen/schemas/
+*.tsbuildinfo
+.vite/
+coverage/
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Raw network captures (contain live cookies/tokens) - redact before committing
+*.har
+*.raw.txt
+docs/captures/raw/
+.playwright-cli/
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Editors & OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Vite local env overrides
+*.local

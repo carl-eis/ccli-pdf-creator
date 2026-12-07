@@ -99,10 +99,10 @@ Each phase ends with a working, committed state. Tick the boxes as we go.
 
 ### Phase 0 — Housekeeping & scaffold
 - [x] Add `.gitignore` (build output, `.env*`, `*.har`, `*.raw.txt`, `docs/captures/raw/`, `.playwright-cli/`). The existing `docs/*.txt` captures were **redacted** (cookies, antiforgery tokens, JWTs, signed asset URLs → `<REDACTED>`), so they can be committed as reference and fixtures. **Convention:** save new raw captures as `*.raw.txt` or `*.har`, and redact them before renaming or committing.
-- [ ] Scaffold Tauri 2 + React 19 + TS + Vite (`create-tauri-app`) at the repo root (`src/` and `src-tauri/`).
-- [ ] Tooling: pnpm or npm (pick one), ESLint + Prettier, `cargo fmt` + `clippy`, Vitest, `cargo test`.
-- [ ] GitHub Actions CI: lint + test on Windows and macOS (builds come in Phase 5).
-- [ ] Decide the default branch name (the repo is on `master`, and `main` is expected for PRs) and align it.
+- [x] Scaffold Tauri 2 + React 19 + TS + Vite (`create-tauri-app`) at the repo root (`src/` and `src-tauri/`).
+- [x] Tooling: **npm** (chosen), ESLint + Prettier, `cargo fmt` + `clippy`, Vitest, `cargo test`.
+- [x] GitHub Actions CI (`.github/workflows/ci.yml`): lint + test on Windows and macOS (builds come in Phase 5). _Not yet run on GitHub._
+- [x] Default branch: **`master`** (remote already created with it; kept).
 
 **Exit:** `npm run tauri dev` opens an empty window on Windows and macOS, and CI is green.
 
