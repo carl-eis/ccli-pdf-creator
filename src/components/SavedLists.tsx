@@ -128,7 +128,7 @@ export function SavedLists({
           <p className="muted">Loading…</p>
         ) : lists.length === 0 ? (
           <p className="muted">
-            Nothing saved yet. Use “Save list” at the top right to keep the
+            Nothing saved yet. Use “Save list” above the setlist to keep the
             current set list.
           </p>
         ) : (

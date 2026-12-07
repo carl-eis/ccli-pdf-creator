@@ -355,9 +355,6 @@ p {
   font-weight: 600;
   border-bottom-color: var(--color-accent);
 }
-.session-bar .save-btn {
-  min-width: 112px;
-}
 
 .theme-toggle {
   width: 36px;
@@ -459,6 +456,21 @@ p {
   align-items: baseline;
   gap: 12px;
   border-bottom: 2px solid var(--color-divider);
+}
+.pane-head:has(.pane-title) {
+  align-items: center;
+}
+.pane-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pane-head .save-btn {
+  flex: none;
+  font-size: 13px;
+  padding: 6px 12px;
 }
 .pane-head h2 {
   font-size: 24px;

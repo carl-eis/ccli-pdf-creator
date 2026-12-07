@@ -10,17 +10,6 @@ const VIEWS: { value: View; label: string }[] = [
   { value: "logs", label: "Logs" },
 ];
 
-export interface SaveState {
-  /** Nothing to save (no songs) or a download is running. */
-  disabled: boolean;
-  /** The current list matches what was last saved. */
-  saved: boolean;
-  /** The list is already in the database (Save updates it). */
-  existing: boolean;
-  /** Its name, for the tooltip. */
-  title: string;
-}
-
 interface Props {
   state: SessionState;
   loggingIn: boolean;
@@ -32,11 +21,9 @@ interface Props {
   logoutDisabled: boolean;
   view: View;
   onView: (v: View) => void;
-  save: SaveState;
-  onSave: () => void;
 }
 
-/** The top bar: navigation, the SongSelect session and "Save". */
+/** The top bar: navigation and the SongSelect session. */
 export function SessionBar({
   state,
   loggingIn,
@@ -47,8 +34,6 @@ export function SessionBar({
   logoutDisabled,
   view,
   onView,
-  save,
-  onSave,
 }: Props) {
   const signedIn = state.status === "signedIn";
   return (
@@ -110,20 +95,6 @@ export function SessionBar({
           </button>
         )
       )}
-      <button
-        className={`btn ${save.saved ? "btn-secondary" : "btn-primary"} save-btn`}
-        disabled={save.disabled || save.saved}
-        title={
-          save.saved
-            ? `“${save.title}” is saved`
-            : save.existing
-              ? `Save changes to “${save.title}”`
-              : `Save as “${save.title}”`
-        }
-        onClick={onSave}
-      >
-        {save.saved ? "Saved" : save.existing ? "Save changes" : "Save list"}
-      </button>
     </section>
   );
 }

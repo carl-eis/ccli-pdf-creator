@@ -21,6 +21,17 @@ import { FolderIcon, GripIcon, PlusIcon } from "./Icons";
 
 export const SETTINGS = "settings";
 
+export interface SaveState {
+  /** Nothing to save (no songs) or a download is running. */
+  disabled: boolean;
+  /** The current list matches what was last saved. */
+  saved: boolean;
+  /** The list is already in the database (Save updates it). */
+  existing: boolean;
+  /** Its name, for the tooltip. */
+  title: string;
+}
+
 interface Props {
   rows: Row[];
   selected: string;
@@ -30,6 +41,8 @@ interface Props {
   /** A run is showing: no adding or reordering. */
   locked: boolean;
   runLabel: (rowIndex: number) => RowRunLabel | null;
+  save: SaveState;
+  onSave: () => void;
 }
 
 /** The running order: compact rows, then the output settings entry. */
@@ -41,6 +54,8 @@ export function SetlistPane({
   onAdd,
   locked,
   runLabel,
+  save,
+  onSave,
 }: Props) {
   const [text, setText] = useState("");
   const sensors = useSensors(
@@ -67,12 +82,28 @@ export function SetlistPane({
   return (
     <section className="setlist" aria-label="Setlist">
       <div className="pane-head">
-        <h2>Setlist</h2>
-        <span className="muted">
-          {rows.length > 1 && !locked
-            ? `${countLabel} · drag to reorder`
-            : countLabel}
-        </span>
+        <div className="pane-title">
+          <h2>Setlist</h2>
+          <span className="muted">
+            {rows.length > 1 && !locked
+              ? `${countLabel} · drag to reorder`
+              : countLabel}
+          </span>
+        </div>
+        <button
+          className={`btn ${save.saved ? "btn-secondary" : "btn-primary"} save-btn`}
+          disabled={save.disabled || save.saved}
+          title={
+            save.saved
+              ? `“${save.title}” is saved`
+              : save.existing
+                ? `Save changes to “${save.title}”`
+                : `Save as “${save.title}”`
+          }
+          onClick={onSave}
+        >
+          {save.saved ? "Saved" : save.existing ? "Save changes" : "Save list"}
+        </button>
       </div>
       <div className="setlist-scroll">
         {rows.length === 0 && (

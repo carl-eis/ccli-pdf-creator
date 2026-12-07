@@ -172,7 +172,7 @@ function App() {
     setSaved({ id: summary.id, snapshot });
   }
 
-  function saveFromBar() {
+  function saveFromPane() {
     saveList().catch((e: unknown) => window.alert(errorMessage(e)));
   }
 
@@ -464,13 +464,6 @@ function App() {
         logoutDisabled={download.running}
         view={view}
         onView={setView}
-        save={{
-          disabled: rows.length === 0 || download.running,
-          saved: !dirty && saved.id !== null,
-          existing: saved.id !== null,
-          title: listTitle,
-        }}
-        onSave={saveFromBar}
       />
       {view === "saved" ? (
         <div className="workspace">
@@ -502,6 +495,13 @@ function App() {
                 dispatch({ type: "move", fromId, toId })
               }
               onAdd={addSong}
+              save={{
+                disabled: rows.length === 0 || download.running,
+                saved: !dirty && saved.id !== null,
+                existing: saved.id !== null,
+                title: listTitle,
+              }}
+              onSave={saveFromPane}
               locked={runShowing}
               runLabel={(i) =>
                 runShowing ? rowRunLabel(download.run, i) : null

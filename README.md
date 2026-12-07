@@ -69,7 +69,7 @@ chart settings and saved set lists are kept. Your version is shown at the bottom
 5. Click **Download all**. Charts download one at a time, a few seconds apart,
    so a 6-song setlist takes about a minute. Then **Open folder**.
 
-**Saving set lists:** **Save list** at the top right keeps the current set
+**Saving set lists:** **Save list**, above the setlist, keeps the current set
 list (its songs, keys, chart settings, name and date). **Saved Lists** shows
 every saved list to open again or delete. Song details (title, authors,
 original key) are remembered on this computer, so opening a saved list asks
