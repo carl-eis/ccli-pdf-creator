@@ -22,6 +22,7 @@
     "allow-download-setlist",
     "allow-cancel-download",
     "allow-open-output-folder",
+    "allow-open-song-link",
     "allow-dev-download-sample",
     "allow-save-setlist",
     "allow-load-setlist",

@@ -226,6 +226,47 @@ describe("App", () => {
     ).toHaveTextContent("D · Numbers");
   });
 
+  it("opens Spotify and YouTube searches from the song header", async () => {
+    await signedInApp();
+    addSong("7188354");
+    const links = await screen.findByRole("group", { name: "Listen" });
+    expect(calls.some((c) => c.cmd === "open_song_link")).toBe(false);
+    fireEvent.click(within(links).getByRole("button", { name: "Spotify" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.cmd === "open_song_link")?.args).toMatchObject(
+        {
+          title: "No One",
+          author: "Chris Tomlin",
+          service: "spotify",
+        },
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        within(links).getByRole("button", { name: "YouTube" }),
+      ).toBeEnabled(),
+    );
+    fireEvent.click(within(links).getByRole("button", { name: "YouTube" }));
+    await waitFor(() =>
+      expect(
+        calls.filter((c) => c.cmd === "open_song_link").slice(-1)[0]?.args,
+      ).toMatchObject({ service: "youtube" }),
+    );
+  });
+
+  it("says why a song link couldn't open", async () => {
+    overrides.open_song_link = () => {
+      throw "couldn't open the browser: no handler";
+    };
+    await signedInApp();
+    addSong("7188354");
+    const links = await screen.findByRole("group", { name: "Listen" });
+    fireEvent.click(within(links).getByRole("button", { name: "YouTube" }));
+    expect(await within(links).findByRole("alert")).toHaveTextContent(
+      "couldn't open the browser",
+    );
+  });
+
   it("shows chords on request, fetching the chart once", async () => {
     overrides.get_chord_chart = () =>
       `<pre class="cproSongBody"><span class="cproSongSection"><span class="cproComment">Verse 1</span>` +

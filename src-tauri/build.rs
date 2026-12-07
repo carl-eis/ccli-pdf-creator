@@ -18,6 +18,7 @@ const COMMANDS: &[&str] = &[
     "download_setlist",
     "cancel_download",
     "open_output_folder",
+    "open_song_link",
     "dev_download_sample",
     "save_setlist",
     "load_setlist",

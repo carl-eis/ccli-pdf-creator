@@ -242,6 +242,8 @@ export interface LogEntry {
   message: string;
 }
 
+export type ListenService = "spotify" | "youtube";
+
 export const api = {
   sessionState: () => invoke<SessionInfo>("session_state"),
   sessionLogin: () => invoke<void>("session_login"),
@@ -276,6 +278,12 @@ export const api = {
   },
   cancelDownload: () => invoke<void>("cancel_download"),
   openOutputFolder: () => invoke<void>("open_output_folder"),
+  /** Opens a Spotify or YouTube search for the song in the browser. */
+  openSongLink: (
+    title: string,
+    author: string | null,
+    service: ListenService,
+  ) => invoke<void>("open_song_link", { title, author, service }),
   getSettings: () => invoke<Record<string, unknown>>("get_settings"),
   setSetting: (key: string, value: unknown) =>
     invoke<void>("set_setting", { key, value }),

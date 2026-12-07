@@ -61,6 +61,8 @@ chart settings and saved set lists are kept. Your version is shown at the bottom
    see the chords in the original key, which helps tell apart versions with
    the same words. **Chart for this song** gives it its own columns or text
    size.
+   **Spotify** and **YouTube**, next to the title, search for the song (title
+   and first writer) in your browser.
 4. In **Output & chart defaults**, choose the folder, service date (next
    Sunday by default), an optional setlist name and the chord style. File
    names include the song's CCLI number before the key, e.g.
