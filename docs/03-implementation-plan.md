@@ -107,15 +107,15 @@ Each phase ends with a working, committed state. Tick the boxes as we go.
 **Exit:** `npm run tauri dev` opens an empty window on Windows and macOS, and CI is green.
 
 ### Phase 1 — Bridge spike & API confirmation (highest risk first)
-- [ ] Session window: open `https://songselect.ccli.com`, persistent data dir (Windows `data_directory`; macOS check `data_store_identifier` or the default persistent store). Confirm the login survives an app restart on **both** OSes.
+- [ ] Session window: open `https://songselect.ccli.com`, persistent data dir (Windows `data_directory`; macOS check `data_store_identifier` or the default persistent store). Confirm the login survives an app restart on **both** OSes. _Windows: login persists across restarts with the default profile (no custom data dir needed). **macOS still to test.**_
 - [x] Initialization script + `bridge_reply` remote capability; Rust `bridge::request()` with nonce correlation and a timeout. _Verified end to end on Windows (Ping and GetProfileDetails through the bridge). An app ACL manifest (`build.rs`) means the remote origin can reach only `bridge_reply`._
-- [ ] Through the bridge: `user/Ping` → `GetSongDetails` → `GetSongChordsPdf` writes a valid PDF to disk.
-- [ ] `GetSongSearchResults` (POST + antiforgery, confirmed in §2) through the bridge. _Token source found: `profile.antiForgeryToken` from `GET /api/user/GetProfileDetails`; the site refreshes it on 409 and every 30 min (`02` §10.1). Live search still to run signed in._
+- [x] Through the bridge: `user/Ping` → `GetSongDetails` → `GetSongChordsPdf` writes a valid PDF to disk. _Windows, signed in (`02` §10.6)._
+- [x] `GetSongSearchResults` (POST + antiforgery, confirmed in §2) through the bridge. _Token source found: `profile.antiForgeryToken` from `GET /api/user/GetProfileDetails`; the site refreshes it on 409 and every 30 min (`02` §10.1). Verified live; searching a CCLI number returns that song + slug._
 - [x] Record **accepted key strings** (`02` §10.4): 14 major + 14 minor strings from the site's own picker.
 - [x] Record **`style` values** (`Standard`, `Number`, `DoReMiFixed`, `DoReMiMovable`), `columns` (`1`/`2` only) and the font/colour vocabulary (`02` §10.5). No capo parameter exists.
-- [ ] Check whether `slug` is required on `GetSongDetails`, and the PDF response's `content-type`.
+- [x] Check whether `slug` is required on `GetSongDetails`, and the PDF response's `content-type`. _`slug` **is required** (403 without it), so number rows resolve via search first. PDF is raw `application/pdf`._
 - [x] Detect logged-in vs logged-out: `GetProfileDetails.payload.signedIn` (Ping is a keep-alive and returns 200 when signed out). Expired sessions show up as an `opaqueredirect` (`02` §10.2).
-- [ ] Update `02-songselect-endpoints.md` with all of the above (search section; mark the reqwest approach as superseded). _Done for everything confirmed so far (§10); finish after the signed-in checks._
+- [x] Update `02-songselect-endpoints.md` with all of the above (search section; mark the reqwest approach as superseded).
 
 **Exit:** the steps above work on Windows and macOS from a dev build, and `02` is complete. **If in-webview fetch can't be made to work**, fall back to reqwest + cookie lift (the `01`/`02` design) and record why.
 
@@ -135,7 +135,7 @@ Each phase ends with a working, committed state. Tick the boxes as we go.
 ### Phase 3 — UI: session, setlist, resolve, options
 - [ ] **Session bar:** logged-in state (org/person name if shown), "Log in" / "Log out", and an expired-session prompt.
 - [ ] **Setlist form:** rows of `{ input: name | CCLI#, keys[] }`. Add, remove, drag-reorder (`@dnd-kit`). An input of digits only means a CCLI number.
-- [ ] **Resolve step:** name rows open a picker (title, authors, chord availability, "load more" paging). Once a match is chosen, the row shows `Title (#number)`. Number rows auto-resolve through `GetSongDetails`. Resolving gets the default key and pre-selects it.
+- [ ] **Resolve step:** name rows open a picker (title, authors, chord availability, "load more" paging). Once a match is chosen, the row shows `Title (#number)`. Number rows auto-resolve by searching the number (to get the `slug`, which `GetSongDetails` requires), then `GetSongDetails`. Resolving gets the default key and pre-selects it.
 - [ ] **Key picker:** multi-select from the key list confirmed in Phase 1, with the default key marked.
 - [ ] **Chart options:** global columns, font family, font size and style, plus a per-row override popover. Build the `css` parameter in Rust from typed options (no raw CSS from the UI).
 - [ ] **Output:** folder picker (`tauri-plugin-dialog`), service date (defaults to next Sunday), optional setlist name, and a live preview of the folder and file names.

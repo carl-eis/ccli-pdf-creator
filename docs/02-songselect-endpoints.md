@@ -352,8 +352,20 @@ From `ToolbarSelectChordsTransposeKey`:
 
 The site's PDF filename is `<slugified-title>-chords-<key>.pdf`; ours follows `03` §1 naming instead.
 
-### 10.6 Still to confirm live (needs a signed-in session)
-- `GetSongDetails` with and without `slug`.
-- `GetSongChordsPdf` response `content-type` and `%PDF-` bytes through the bridge.
-- `GetSongSearchResults` through the bridge with the profile-sourced token.
-- `profile.signedIn` true after login; login persistence across an app restart (Windows, then macOS).
+### 10.6 Confirmed live through the bridge (Windows, signed in, 2026-12-07)
+| Check | Result |
+| --- | --- |
+| `GetProfileDetails` signed in | `signedIn: true`, `subscriptionLevel: "Advanced"`, token present. Profile also carries `chordPreferences` (`style`, `columns`, `fontSize`, `fontSettings`) and `paperSize`. |
+| `GetSongDetails?songNumber=…&slug=…` | `200`, envelope OK, `defaultKey: ["D"]`, `products.chords.authorized: true`. |
+| `GetSongDetails` **without `slug`** | **`403`** in ~20 ms with a small non-envelope JSON body (rejected at the edge). **`slug` is required.** The session was unaffected. |
+| `GetSongChordsPdf` (key `G`, `Standard`, 2 columns, default `css`) | `200`, `content-type: application/pdf`, raw bytes starting `%PDF-1.4` (117 KB). Not wrapped in an envelope. |
+| `GetSongSearchResults` ("Way Maker") | `200`, `numResults: 588`. Token from `GetProfileDetails`, cached and reused on later searches. |
+| `GetSongSearchResults` (`search=7188354`) | Exactly one item, with `slug: "no-one"`. **CCLI-number rows resolve via search → slug → details.** |
+| Login persistence | Still `signedIn: true` after killing and relaunching the app (default WebView2 profile). |
+
+The login flow navigates `songselect.ccli.com` → `profile.ccli.com/Account/SignIn` → `SelectOrganization` → `SetOrganization` → back to SongSelect. All of it happens on HTTPS CCLI hosts.
+
+Search `payload` keys seen: `availableFilters`, `copyright`, `description`, `expandToAllSongs`, `img`, `imgAlt`, `items`, `list`, `numPerPage`, `numResults`, `numSongs`, `page`, ….
+
+### 10.7 Still to confirm
+- The same checks on **macOS** (WKWebView): bridge IPC from the remote origin, login persistence across restarts.
