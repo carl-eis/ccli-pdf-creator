@@ -202,6 +202,22 @@ describe("App", () => {
     ).toHaveTextContent("D · E");
   });
 
+  it("offers a Nashville chart next to the keys", async () => {
+    await signedInApp();
+    addSong("7188354");
+    const chip = await screen.findByRole("button", {
+      name: "Nashville Chart",
+      pressed: false,
+    });
+    fireEvent.click(chip);
+    expect(
+      screen.getByRole("button", { name: "Nashville Chart", pressed: true }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Song 01: No One/ }),
+    ).toHaveTextContent("D · Numbers");
+  });
+
   it("shows the song's lyrics under the keys", async () => {
     await signedInApp();
     addSong("7188354");

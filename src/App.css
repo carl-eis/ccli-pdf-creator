@@ -671,6 +671,13 @@ p {
   cursor: not-allowed;
   opacity: 0.6;
 }
+.keys-extra {
+  margin-top: 12px;
+}
+.key-chip-wide {
+  grid-column: span 3;
+  padding: 0 12px;
+}
 .key-chip .default-mark {
   position: absolute;
   left: 10px;

@@ -1,5 +1,6 @@
 import {
   FONT_SIZES,
+  NASHVILLE,
   nearestFontSize,
   type ChartOptions,
   type PlannedFile,
@@ -43,6 +44,9 @@ export function SongDetail({
 }: Props) {
   const song = row.song!;
   const custom = row.options;
+  // Nashville sorts after every key.
+  const order = [...song.keyOptions, NASHVILLE];
+  const nashville = row.keys.includes(NASHVILLE);
   const ready = files?.filter((f) => !f.pending) ?? [];
 
   return (
@@ -83,13 +87,23 @@ export function SongDetail({
                 className={`key-chip${on ? " on" : ""}`}
                 aria-pressed={on}
                 title={isDefault ? `${k} (original key)` : k}
-                onClick={() => onKeys(toggleKey(row.keys, k, song.keyOptions))}
+                onClick={() => onKeys(toggleKey(row.keys, k, order))}
               >
                 {k}
                 {isDefault && <span className="default-mark" />}
               </button>
             );
           })}
+        </div>
+        <div className="keys keys-extra">
+          <button
+            className={`key-chip key-chip-wide${nashville ? " on" : ""}`}
+            aria-pressed={nashville}
+            title="Nashville numbers: the same chart in any key"
+            onClick={() => onKeys(toggleKey(row.keys, NASHVILLE, order))}
+          >
+            Nashville Chart
+          </button>
         </div>
       </section>
 

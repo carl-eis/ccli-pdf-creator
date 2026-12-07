@@ -56,9 +56,11 @@ and chart settings are kept. Your version is shown at the bottom of
 2. Add songs in the box under the setlist: a CCLI number is looked up straight
    away, a name shows matches to pick from. Drag a row's grip to reorder.
 3. Select a song to choose its keys. The original key is pre-selected and
-   underlined. **Chart for this song** gives it its own columns or text size.
+   underlined. **Nashville Chart**, under the keys, adds a number chart
+   (saved as `… (Numbers).pdf`). **Chart for this song** gives it its own
+   columns or text size.
 4. In **Output & chart defaults**, choose the folder, service date (next
-   Sunday by default), an optional setlist name and the chart style. It lists
+   Sunday by default), an optional setlist name and the chord style. It lists
    the exact files that will be written.
 5. Click **Download all**. Charts download one at a time, a few seconds apart,
    so a 6-song setlist takes about a minute. Then **Open folder**.

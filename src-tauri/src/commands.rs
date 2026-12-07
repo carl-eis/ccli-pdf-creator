@@ -265,6 +265,7 @@ fn dev_sample<R: Runtime>(app: &AppHandle<R>) -> Result<(Vec<SetlistRow>, Output
         slug: slug.into(),
         title: title.into(),
         keys: keys.iter().map(|k| (*k).to_owned()).collect(),
+        default_key: String::new(),
         options: None,
     };
     let rows = vec![

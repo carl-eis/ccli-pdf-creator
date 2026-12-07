@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::api::ApiError;
-use crate::api::chart::ChartOptions;
+use crate::api::chart::{ChartOptions, ChartStyle};
 use crate::api::client::SongSelect;
-use crate::keys;
+use crate::keys::{self, Choice};
 use crate::naming;
 use crate::throttle::CancelToken;
 
@@ -22,7 +22,11 @@ pub struct SetlistRow {
     pub song_number: String,
     pub slug: String,
     pub title: String,
+    /// Keys to download, plus [`keys::NASHVILLE`] for a number chart.
     pub keys: Vec<String>,
+    /// The song's original key: what a Nashville chart is requested in.
+    #[serde(default)]
+    pub default_key: String,
     /// Per-song override of the global chart options.
     #[serde(default)]
     pub options: Option<ChartOptions>,
@@ -70,6 +74,7 @@ pub struct Job {
     pub song_number: String,
     pub slug: String,
     pub title: String,
+    /// The key sent to SongSelect (the original key for a Nashville chart).
     pub key: String,
     pub file_name: String,
     #[serde(skip)]
@@ -109,15 +114,32 @@ pub fn build_plan(
             return Err(PlanError::NoKeys(human));
         }
         let options = row.options.unwrap_or(*defaults).normalized();
-        for (k, key) in row_keys.iter().enumerate() {
+        for (k, choice) in row_keys.iter().enumerate() {
+            let (key, options) = match choice {
+                Choice::Key(key) => (*key, options),
+                Choice::Nashville => (
+                    keys::default_key(std::slice::from_ref(&row.default_key)),
+                    ChartOptions {
+                        style: ChartStyle::Number,
+                        ..options
+                    },
+                ),
+            };
             jobs.push(Job {
                 index: jobs.len(),
                 row: r,
                 song_number: row.song_number.trim().to_owned(),
                 slug: row.slug.trim().to_owned(),
                 title: row.title.clone(),
-                key: (*key).to_owned(),
-                file_name: naming::file_name(r, rows.len(), k, row_keys.len(), &row.title, key),
+                key: key.to_owned(),
+                file_name: naming::file_name(
+                    r,
+                    rows.len(),
+                    k,
+                    row_keys.len(),
+                    &row.title,
+                    choice.label(),
+                ),
                 options,
             });
         }
@@ -141,16 +163,17 @@ fn is_resolved(row: &SetlistRow) -> bool {
     !row.song_number.trim().is_empty() && !row.slug.trim().is_empty()
 }
 
-/// The row's keys, normalized and de-duplicated, in the order given.
-fn row_keys(row: &SetlistRow, human: usize) -> Result<Vec<&'static str>, PlanError> {
-    let mut out: Vec<&'static str> = Vec::new();
+/// The row's keys (and Nashville chart), normalized and de-duplicated, in
+/// the order given.
+fn row_keys(row: &SetlistRow, human: usize) -> Result<Vec<Choice>, PlanError> {
+    let mut out: Vec<Choice> = Vec::new();
     for k in &row.keys {
-        let key = keys::normalize(k).ok_or_else(|| PlanError::BadKey {
+        let choice = Choice::parse(k).ok_or_else(|| PlanError::BadKey {
             row: human,
             key: k.clone(),
         })?;
-        if !out.contains(&key) {
-            out.push(key);
+        if !out.contains(&choice) {
+            out.push(choice);
         }
     }
     Ok(out)
@@ -209,11 +232,12 @@ pub fn preview(
             });
             continue;
         }
-        for (k, key) in row_keys.iter().enumerate() {
+        for (k, choice) in row_keys.iter().enumerate() {
+            let label = choice.label();
             out.push(PreviewEntry {
                 row: r,
-                key: Some((*key).to_owned()),
-                name: naming::file_name(r, rows.len(), k, row_keys.len(), &row.title, key),
+                key: Some(label.to_owned()),
+                name: naming::file_name(r, rows.len(), k, row_keys.len(), &row.title, label),
                 pending: None,
             });
         }
@@ -474,6 +498,7 @@ mod tests {
             slug: slug.into(),
             title: title.into(),
             keys: keys.iter().map(|k| (*k).to_owned()).collect(),
+            default_key: String::new(),
             options: None,
         }
     }
@@ -541,6 +566,28 @@ mod tests {
         assert_eq!(plan.jobs.len(), 1);
         assert_eq!(plan.jobs[0].file_name, "01 - A (G).pdf");
         assert_eq!(plan.jobs[0].options.columns, 2);
+    }
+
+    #[test]
+    fn nashville_chart_uses_numbers_in_the_original_key() {
+        let mut rows = vec![row("1", "a", "Song", &["E", "Numbers"])];
+        rows[0].default_key = "D".into();
+        let plan = build_plan(&rows, &output(Path::new("/o")), &ChartOptions::default()).unwrap();
+        let names: Vec<_> = plan.jobs.iter().map(|j| j.file_name.as_str()).collect();
+        assert_eq!(names, ["01.1 - Song (E).pdf", "01.2 - Song (Numbers).pdf"]);
+        assert_eq!(plan.jobs[0].options.style, ChartStyle::Standard);
+        assert_eq!(plan.jobs[1].key, "D");
+        assert_eq!(plan.jobs[1].options.style, ChartStyle::Number);
+
+        // No usable original key: the site's fallback.
+        let rows = [row("1", "a", "Song", &["numbers", "Numbers"])];
+        let plan = build_plan(&rows, &output(Path::new("/o")), &ChartOptions::default()).unwrap();
+        assert_eq!(plan.jobs.len(), 1);
+        assert_eq!(plan.jobs[0].key, keys::FALLBACK);
+        assert_eq!(plan.jobs[0].file_name, "01 - Song (Numbers).pdf");
+
+        let (_, entries) = preview(&rows, &output(Path::new("/o"))).unwrap();
+        assert_eq!(entries[0].key.as_deref(), Some("Numbers"));
     }
 
     #[test]

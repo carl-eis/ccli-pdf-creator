@@ -40,7 +40,8 @@ export function sanitizeSettings(
   return {
     outputFolder: folder,
     chartDefaults: {
-      style: ["Standard", "Number", "DoReMiFixed", "DoReMiMovable"].includes(
+      // "Number" used to be a default; it is now picked per song.
+      style: ["Standard", "DoReMiFixed", "DoReMiMovable"].includes(
         c.style as string,
       )
         ? (c.style as ChartOptions["style"])

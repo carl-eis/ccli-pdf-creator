@@ -15,7 +15,7 @@ describe("sanitizeSettings", () => {
 
   it("keeps valid stored values", () => {
     const chartDefaults = {
-      style: "Number",
+      style: "DoReMiMovable",
       columns: 2,
       fontFamily: "serif",
       fontSize: 20,
@@ -28,6 +28,13 @@ describe("sanitizeSettings", () => {
       }),
     ).toEqual({ outputFolder: "D:/Charts", chartDefaults, theme: "dark" });
     expect(DEFAULT_CHART_OPTIONS.fontSize).toBe(16);
+  });
+
+  it("drops Nashville numbers as a default (it's picked per song now)", () => {
+    expect(
+      sanitizeSettings({ chartDefaults: { style: "Number" } }).chartDefaults
+        .style,
+    ).toBe("Standard");
   });
 
   it("snaps old font sizes to the offered presets", () => {

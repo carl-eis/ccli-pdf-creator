@@ -101,6 +101,7 @@ describe("rows", () => {
       slug: "no-one",
       title: "No One",
       keys: ["D", "E"],
+      defaultKey: "D",
       options: null,
     });
     const custom = { ...r, options: { columns: 2 as const, fontSize: 20 } };

@@ -19,7 +19,7 @@ _Status: drafted 2026-12-07 after the requirements interview. Builds on `01-app-
 | Setlist entry | **Form rows only** in v1: add, remove, drag to reorder, and set one or more keys per row. |
 | Keys | The picker **mirrors the key strings SongSelect accepts** (recorded in Phase 1). It defaults to `GetSongDetails.defaultKey[0]`. |
 | Chart options | **Columns (1/2), font family/size, style variants**. There's a global default plus an optional per-song override. |
-| File naming | `NN - <Title> (<Key>).pdf`. When a row has several keys: `NN.1 - <Title> (<Key1>).pdf`, `NN.2 - <Title> (<Key2>).pdf`. |
+| File naming | `NN - <Title> (<Key>).pdf`. When a row has several keys: `NN.1 - <Title> (<Key1>).pdf`, `NN.2 - <Title> (<Key2>).pdf`. A Nashville number chart is picked per song like a key and named `(Numbers)`; it is requested with `style=Number` in the song's original key. |
 | Output folder | `<chosen folder>/<YYYY-MM-DD>[ - <optional setlist name>]/`. The date defaults to next Sunday and can be edited. |
 | Existing files | **Skip existing** (also makes "retry failed" cheap). |
 | Extra outputs | None in v1: no combined PDF and no lyrics or lead sheets. |
