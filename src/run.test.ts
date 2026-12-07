@@ -175,6 +175,7 @@ describe("chordWarnings", () => {
           kind: "notAuthorized" as const,
           message: "your SongSelect plan does not include chord charts",
         },
+        lyrics: [],
       },
     };
     expect(chordWarnings([ok, bad])).toEqual([

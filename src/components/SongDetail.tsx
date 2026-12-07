@@ -8,6 +8,7 @@ import { defaultsSummary } from "../labels";
 import { ccliNumber, toggleKey, type Row, type RowOptions } from "../setlist";
 import { Segmented } from "./Controls";
 import { WarningIcon } from "./Icons";
+import { Lyrics } from "./Lyrics";
 
 const COLUMNS = [
   { label: "1", value: 1 },
@@ -91,6 +92,8 @@ export function SongDetail({
           })}
         </div>
       </section>
+
+      <Lyrics key={song.songNumber} sections={song.lyrics} />
 
       <section className="detail-section">
         <h3 style={{ marginBottom: 12 }}>Chart for this song</h3>

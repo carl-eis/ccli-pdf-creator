@@ -20,6 +20,11 @@ const song = {
   defaultKey: "D",
   keyOptions: ["Ab", "A", "Bb", "B", "C", "C#", "Db", "D", "Eb", "E"],
   chordsProblem: null,
+  lyrics: [
+    { label: "Verse", lines: ["Yahweh", "Holy is Your name"] },
+    { label: "Chorus 1", lines: ["There will be no other god before You"] },
+    { label: "Bridge", lines: ["Who else can lead us", "", "No one no one"] },
+  ],
 };
 
 const holy = {
@@ -194,6 +199,23 @@ describe("App", () => {
     expect(
       screen.getByRole("button", { name: /Song 01: No One/ }),
     ).toHaveTextContent("D · E");
+  });
+
+  it("shows the song's lyrics under the keys", async () => {
+    await signedInApp();
+    addSong("7188354");
+    const section = await screen.findByRole("region", { name: "Lyrics" });
+    expect(within(section).getByText("Holy is Your name")).toBeInTheDocument();
+    expect(within(section).getByText("Chorus 1")).toBeInTheDocument();
+    expect(within(section).queryByText("Bridge")).toBeNull();
+    fireEvent.click(
+      within(section).getByRole("button", {
+        name: /Show all lyrics \(1 more section\)/,
+      }),
+    );
+    expect(
+      within(section).getByText("Who else can lead us"),
+    ).toBeInTheDocument();
   });
 
   it("explains an unknown CCLI number", async () => {

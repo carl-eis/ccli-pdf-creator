@@ -21,6 +21,7 @@ const song: SongView = {
   defaultKey: "D",
   keyOptions: ["Ab", "A", "Bb", "B", "C", "C#", "Db", "D", "Eb", "E"],
   chordsProblem: null,
+  lyrics: [],
 };
 
 describe("ccliNumber", () => {

@@ -54,6 +54,13 @@ export interface SearchPage {
   items: SearchItem[];
 }
 
+export interface LyricSection {
+  /** `Verse 1`, `Chorus`, … */
+  label: string;
+  /** Empty strings are deliberate gaps. */
+  lines: string[];
+}
+
 export interface SongView {
   title: string;
   slug: string;
@@ -62,6 +69,8 @@ export interface SongView {
   defaultKey: string;
   keyOptions: string[];
   chordsProblem: ApiError | null;
+  /** In song order; empty when SongSelect sends none. */
+  lyrics: LyricSection[];
 }
 
 export type ChartStyle =

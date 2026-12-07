@@ -219,6 +219,33 @@ pub struct Products {
     pub chords: Product,
 }
 
+/// One section of a song's lyrics, as `GetSongDetails` returns it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LyricPart {
+    /// `Verse 1`, `Chorus`, `Bridge`, …
+    pub part_label: String,
+    /// Lines separated by ` | `.
+    pub lyrics: String,
+}
+
+impl LyricPart {
+    /// The section's lines. SongSelect joins them with `|`; an empty line
+    /// between two bars is a deliberate gap and is kept.
+    pub fn lines(&self) -> Vec<String> {
+        let lines: Vec<String> = self
+            .lyrics
+            .split('|')
+            .map(|l| l.trim().to_owned())
+            .collect();
+        if lines.iter().all(String::is_empty) {
+            Vec::new()
+        } else {
+            lines
+        }
+    }
+}
+
 /// `GET /api/GetSongDetails` payload (the fields we use).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -229,6 +256,7 @@ pub struct SongDetails {
     pub default_key: Vec<String>,
     pub authors: Vec<Author>,
     pub products: Products,
+    pub lyrics: Vec<LyricPart>,
 }
 
 impl SongDetails {
@@ -426,6 +454,21 @@ mod tests {
         assert_eq!(d.authors[0].label, "Chandler Moore");
         assert!(d.products.chords.authorized);
         assert_eq!(d.chords_problem(), None);
+        assert_eq!(d.lyrics[0].part_label, "Verse 1");
+    }
+
+    #[test]
+    fn splits_lyric_lines() {
+        let part = |s: &str| LyricPart {
+            part_label: "Verse".into(),
+            lyrics: s.into(),
+        };
+        assert_eq!(
+            part("Yahweh | Yahweh | Holy is Your Name").lines(),
+            vec!["Yahweh", "Yahweh", "Holy is Your Name"]
+        );
+        assert_eq!(part("One |  | Two").lines(), vec!["One", "", "Two"]);
+        assert!(part("  ").lines().is_empty());
     }
 
     #[test]

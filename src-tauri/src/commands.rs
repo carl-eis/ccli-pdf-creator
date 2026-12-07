@@ -72,12 +72,32 @@ pub struct SongView {
     pub key_options: &'static [&'static str],
     /// Set when chord charts can't be downloaded for this song.
     pub chords_problem: Option<ApiError>,
+    /// The song's sections in order, so the user can check it's the right
+    /// song. Empty when SongSelect doesn't send lyrics.
+    pub lyrics: Vec<LyricSection>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricSection {
+    pub label: String,
+    pub lines: Vec<String>,
 }
 
 impl SongView {
     fn new(d: SongDetails, song_number: &str, slug: &str) -> Self {
         let default_key = keys::default_key(&d.default_key);
+        let lyrics = d
+            .lyrics
+            .iter()
+            .map(|p| LyricSection {
+                label: p.part_label.trim().to_owned(),
+                lines: p.lines(),
+            })
+            .filter(|s| !s.lines.is_empty())
+            .collect();
         Self {
+            lyrics,
             chords_problem: d.chords_problem(),
             title: d.title,
             slug: if d.slug.is_empty() {
