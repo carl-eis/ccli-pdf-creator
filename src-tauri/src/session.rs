@@ -28,9 +28,20 @@ fn is_songselect(url: &Url) -> bool {
     url.origin().ascii_serialization() == SONGSELECT_ORIGIN
 }
 
+#[cfg(target_os = "macos")]
+const SAFARI_USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) \
+     AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
+
+/// The navigation handler also runs for sub-frames (wry on macOS doesn't
+/// check the target frame), so allow the frame-internal schemes that login
+/// captcha/bot-check scripts rely on, not only top-level HTTPS.
+fn allow_navigation(url: &Url) -> bool {
+    matches!(url.scheme(), "https" | "about" | "blob" | "data")
+}
+
 pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindow<R>> {
     let start = Url::parse(SONGSELECT_ORIGIN).expect("static URL");
-    WebviewWindowBuilder::new(app, SESSION_LABEL, WebviewUrl::External(start))
+    let builder = WebviewWindowBuilder::new(app, SESSION_LABEL, WebviewUrl::External(start))
         .title("SongSelect — CCLI Downloader")
         .inner_size(1100.0, 800.0)
         .visible(false)
@@ -39,8 +50,15 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindow<R>>
             // Log origin + path only: login redirects carry tokens in the query.
             #[cfg(debug_assertions)]
             eprintln!("[session] navigate {}", redact_url(url));
-            url.scheme() == "https"
-        })
+            allow_navigation(url)
+        });
+
+    // WKWebView's default user agent has no "Version/… Safari/…" token, so
+    // SongSelect's browser check flags it as unsupported. Present as Safari.
+    #[cfg(target_os = "macos")]
+    let builder = builder.user_agent(SAFARI_USER_AGENT);
+
+    builder
         .on_page_load(|window, payload| {
             let finished = matches!(payload.event(), PageLoadEvent::Finished);
             let on_songselect = is_songselect(payload.url());
@@ -164,6 +182,27 @@ pub async fn session_logout<R: Runtime>(app: AppHandle<R>) -> Result<(), ApiErro
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frame_internal_schemes_are_allowed() {
+        for ok in [
+            "https://profile.ccli.com/",
+            "about:blank",
+            "about:srcdoc",
+            "data:text/html,x",
+        ] {
+            assert!(allow_navigation(&Url::parse(ok).unwrap()), "{ok}");
+        }
+        let blob = Url::parse("blob:https://songselect.ccli.com/1234").unwrap();
+        assert!(allow_navigation(&blob));
+        for bad in [
+            "http://songselect.ccli.com/",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+        ] {
+            assert!(!allow_navigation(&Url::parse(bad).unwrap()), "{bad}");
+        }
+    }
 
     #[test]
     fn only_https_ccli_urls_are_followed() {
