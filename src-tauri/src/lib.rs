@@ -59,6 +59,7 @@ pub fn run() {
             commands::download_setlist,
             commands::cancel_download,
             commands::open_output_folder,
+            commands::open_song_link,
             commands::dev_download_sample,
             commands::save_setlist,
             commands::load_setlist,

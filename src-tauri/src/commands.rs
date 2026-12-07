@@ -429,6 +429,59 @@ pub fn open_output_folder<R: Runtime>(
         .map_err(|e| e.to_string())
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ListenService {
+    Spotify,
+    Youtube,
+}
+
+/// A search on `service` for the song's title and its first writer.
+fn listen_url(service: ListenService, title: &str, author: Option<&str>) -> String {
+    let query = [Some(title), author]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let query = crate::bridge::truncate(&query, 200);
+    match service {
+        ListenService::Spotify => {
+            let mut url = tauri::Url::parse("https://open.spotify.com/search").expect("static");
+            url.path_segments_mut()
+                .expect("http URL has segments")
+                .push(&query);
+            url.to_string()
+        }
+        ListenService::Youtube => {
+            let mut url = tauri::Url::parse("https://www.youtube.com/results").expect("static");
+            url.query_pairs_mut().append_pair("search_query", &query);
+            url.to_string()
+        }
+    }
+}
+
+/// Open a Spotify or YouTube search for the song in the browser. Makes no
+/// requests of its own: the UI only names the service, and the URL is always
+/// one of the two search pages.
+#[tauri::command]
+pub fn open_song_link<R: Runtime>(
+    app: AppHandle<R>,
+    title: String,
+    author: Option<String>,
+    service: ListenService,
+) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    if title.trim().is_empty() {
+        return Err("the song has no title".into());
+    }
+    let url = listen_url(service, &title, author.as_deref());
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| format!("couldn't open the browser: {e}"))
+}
+
 /// Dev-only sample: a hard-coded 3-song setlist into `Downloads/ccli-dev`.
 fn dev_sample<R: Runtime>(app: &AppHandle<R>) -> Result<(Vec<SetlistRow>, OutputSpec), String> {
     let base = app
@@ -511,4 +564,33 @@ pub fn dev_sample_selftest<R: Runtime>(app: AppHandle<R>) {
         .await;
         eprintln!("[dev-sample] result: {result:?}");
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn listen_urls_search_title_and_writer() {
+        assert_eq!(
+            listen_url(ListenService::Spotify, "No One", Some("Chandler Moore")),
+            "https://open.spotify.com/search/No%20One%20Chandler%20Moore"
+        );
+        assert_eq!(
+            listen_url(ListenService::Youtube, "Amazing Grace", Some("John Newton")),
+            "https://www.youtube.com/results?search_query=Amazing+Grace+John+Newton"
+        );
+    }
+
+    #[test]
+    fn listen_urls_escape_and_skip_a_missing_writer() {
+        assert_eq!(
+            listen_url(ListenService::Spotify, "A/B?#&", None),
+            "https://open.spotify.com/search/A%2FB%3F%23&"
+        );
+        assert_eq!(
+            listen_url(ListenService::Youtube, " No One ", Some("  ")),
+            "https://www.youtube.com/results?search_query=No+One"
+        );
+    }
 }

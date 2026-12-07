@@ -1,8 +1,12 @@
+import { useState } from "react";
 import {
+  api,
+  errorMessage,
   FONT_SIZES,
   NASHVILLE,
   nearestFontSize,
   type ChartOptions,
+  type ListenService,
   type PlannedFile,
 } from "../api";
 import { ago, defaultsSummary } from "../labels";
@@ -58,7 +62,10 @@ export function SongDetail({
   return (
     <div className="detail-scroll" aria-label={`Song ${num}`}>
       <div className="kicker">Song {num}</div>
-      <h2 className="big">{song.title}</h2>
+      <div className="title-row">
+        <h2 className="big">{song.title}</h2>
+        <ListenLinks title={song.title} author={song.authors[0] ?? null} />
+      </div>
       {song.authors.length > 0 && (
         <div className="muted">{song.authors.join(", ")}</div>
       )}
@@ -279,6 +286,54 @@ export function RowProblem({ row, num, onRetry, onRemove }: ProblemProps) {
           Remove from setlist
         </button>
       </div>
+    </div>
+  );
+}
+
+const SERVICES: { service: ListenService; label: string }[] = [
+  { service: "spotify", label: "Spotify" },
+  { service: "youtube", label: "YouTube" },
+];
+
+/** Buttons that search Spotify or YouTube for the song (title and first
+ *  writer) in the browser. No SongSelect requests. */
+function ListenLinks({
+  title,
+  author,
+}: {
+  title: string;
+  author: string | null;
+}) {
+  const [busy, setBusy] = useState<ListenService | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const open = (service: ListenService) => {
+    setBusy(service);
+    setProblem(null);
+    api
+      .openSongLink(title, author, service)
+      .catch((e: unknown) => setProblem(errorMessage(e)))
+      .finally(() => setBusy(null));
+  };
+
+  return (
+    <div className="listen-links" role="group" aria-label="Listen">
+      {problem && (
+        <span className="muted" role="alert">
+          {problem}
+        </span>
+      )}
+      {SERVICES.map(({ service, label }) => (
+        <button
+          key={service}
+          className="btn btn-secondary"
+          disabled={busy !== null}
+          title={`Search ${label} for this song`}
+          onClick={() => open(service)}
+        >
+          {busy === service ? "Opening…" : label}
+        </button>
+      ))}
     </div>
   );
 }

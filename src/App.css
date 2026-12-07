@@ -620,6 +620,23 @@ p {
   margin: 6px 0 4px;
   font-size: 34px;
 }
+.title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.listen-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.listen-links .btn {
+  font-size: 13px;
+  padding: 6px 12px;
+}
 .detail .lead {
   font-size: 14px;
   color: var(--muted);
