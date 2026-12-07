@@ -2,9 +2,10 @@
 //!
 //! Every SongSelect request takes a [`Permit`] first. Only one permit exists
 //! at a time (single flight), and a permit is only handed out once a random
-//! 2–5 s gap has passed since the previous request finished. The gap doubles
-//! after a rate-limit or challenge, up to a cap, and resets after a success.
-//! The floor cannot be configured lower than [`MIN_GAP_FLOOR`].
+//! gap has passed since the previous request finished: 2–5 s while browsing,
+//! 3–7 s during a download batch ([`Pace`]). The gap doubles after a
+//! rate-limit or challenge, up to a cap, and resets after a success. The floor
+//! cannot be configured lower than [`MIN_GAP_FLOOR`].
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -17,6 +18,21 @@ use tokio::time::Instant;
 pub const MIN_GAP_FLOOR: Duration = Duration::from_secs(2);
 pub const DEFAULT_MAX_GAP: Duration = Duration::from_secs(5);
 pub const MAX_BACKOFF_GAP: Duration = Duration::from_secs(60);
+/// A download batch never spaces requests closer than this…
+pub const DOWNLOAD_MIN_GAP: Duration = Duration::from_secs(3);
+/// …and waits up to this long between them. SongSelect rate-limits long
+/// batches at the browsing pace.
+pub const DOWNLOAD_MAX_GAP: Duration = Duration::from_secs(7);
+
+/// How quickly requests may follow each other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Pace {
+    /// Interactive lookups: the configured gap (2–5 s by default).
+    #[default]
+    Browse,
+    /// A batch of chart downloads: at least 3–7 s.
+    Download,
+}
 
 /// Uniform random number in `[0, 1)`.
 pub type Jitter = Box<dyn FnMut() -> f64 + Send>;
@@ -83,19 +99,39 @@ impl Throttle {
         }
     }
 
-    fn gap(&self, backoff: u32) -> Duration {
+    /// The `(min, max)` gap range for a pace.
+    fn range(&self, pace: Pace) -> (Duration, Duration) {
+        let Config { min_gap, max_gap } = self.config;
+        match pace {
+            Pace::Browse => (min_gap, max_gap),
+            Pace::Download => (min_gap.max(DOWNLOAD_MIN_GAP), max_gap.max(DOWNLOAD_MAX_GAP)),
+        }
+    }
+
+    fn gap(&self, backoff: u32, pace: Pace) -> Duration {
         let r = {
             let mut j = self.jitter.lock().unwrap_or_else(|e| e.into_inner());
             (j)().clamp(0.0, 1.0)
         };
-        let span = self.config.max_gap - self.config.min_gap;
-        let base = self.config.min_gap + span.mul_f64(r);
+        let (min_gap, max_gap) = self.range(pace);
+        let base = min_gap + (max_gap - min_gap).mul_f64(r);
         let factor = 2u32.saturating_pow(backoff.min(8));
-        (base * factor).min(MAX_BACKOFF_GAP.max(self.config.max_gap))
+        (base * factor).min(MAX_BACKOFF_GAP.max(max_gap))
     }
 
-    /// Wait for our turn: no other request in flight and the gap has passed.
+    /// Wait for our turn at the browsing pace.
+    #[cfg(test)]
     pub async fn acquire(&self, cancel: Option<&CancelToken>) -> Result<Permit<'_>, Cancelled> {
+        self.acquire_paced(cancel, Pace::Browse).await
+    }
+
+    /// Wait for our turn: no other request in flight and the gap for `pace`
+    /// has passed since the previous request finished.
+    pub async fn acquire_paced(
+        &self,
+        cancel: Option<&CancelToken>,
+        pace: Pace,
+    ) -> Result<Permit<'_>, Cancelled> {
         let state = match cancel {
             Some(c) => tokio::select! {
                 s = self.state.lock() => s,
@@ -104,7 +140,7 @@ impl Throttle {
             None => self.state.lock().await,
         };
         if let Some(last) = state.last_done {
-            let ready_at = last + self.gap(state.backoff);
+            let ready_at = last + self.gap(state.backoff, pace);
             match cancel {
                 Some(c) => tokio::select! {
                     _ = tokio::time::sleep_until(ready_at) => {}
@@ -209,10 +245,28 @@ mod tests {
 
     #[test]
     fn gap_is_jittered_between_min_and_max() {
-        assert_eq!(throttle(0.0).gap(0), Duration::from_secs(2));
-        assert_eq!(throttle(0.5).gap(0), Duration::from_millis(3500));
-        assert_eq!(throttle(0.999_999).gap(0).as_secs(), 4);
-        assert!(throttle(7.0).gap(0) <= DEFAULT_MAX_GAP);
+        let b = Pace::Browse;
+        assert_eq!(throttle(0.0).gap(0, b), Duration::from_secs(2));
+        assert_eq!(throttle(0.5).gap(0, b), Duration::from_millis(3500));
+        assert_eq!(throttle(0.999_999).gap(0, b).as_secs(), 4);
+        assert!(throttle(7.0).gap(0, b) <= DEFAULT_MAX_GAP);
+    }
+
+    #[test]
+    fn downloads_are_spaced_three_to_seven_seconds() {
+        let d = Pace::Download;
+        assert_eq!(throttle(0.0).gap(0, d), Duration::from_secs(3));
+        assert_eq!(throttle(0.5).gap(0, d), Duration::from_secs(5));
+        assert_eq!(throttle(0.999_999).gap(0, d).as_secs(), 6);
+        assert!(throttle(7.0).gap(0, d) <= DOWNLOAD_MAX_GAP);
+        // Backoff still applies, from the slower base.
+        assert_eq!(throttle(0.0).gap(1, d), Duration::from_secs(6));
+        // A slower configured pace is never sped up.
+        let slow = Throttle::new(
+            Config::new(Duration::from_secs(10), Duration::from_secs(20)),
+            fixed(0.0),
+        );
+        assert_eq!(slow.gap(0, d), Duration::from_secs(10));
     }
 
     #[test]
@@ -227,9 +281,10 @@ mod tests {
     #[test]
     fn backoff_doubles_and_caps() {
         let t = throttle(0.0);
-        assert_eq!(t.gap(1), Duration::from_secs(4));
-        assert_eq!(t.gap(2), Duration::from_secs(8));
-        assert_eq!(t.gap(10), MAX_BACKOFF_GAP);
+        assert_eq!(t.gap(1, Pace::Browse), Duration::from_secs(4));
+        assert_eq!(t.gap(2, Pace::Browse), Duration::from_secs(8));
+        assert_eq!(t.gap(10, Pace::Browse), MAX_BACKOFF_GAP);
+        assert_eq!(t.gap(10, Pace::Download), MAX_BACKOFF_GAP);
     }
 
     #[tokio::test(start_paused = true)]
@@ -240,6 +295,15 @@ mod tests {
         assert_eq!(start.elapsed(), Duration::ZERO);
         drop(t.acquire(None).await.unwrap());
         assert_eq!(start.elapsed(), Duration::from_millis(3500));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn download_pace_waits_longer() {
+        let t = throttle(0.5);
+        drop(t.acquire_paced(None, Pace::Download).await.unwrap());
+        let start = Instant::now();
+        drop(t.acquire_paced(None, Pace::Download).await.unwrap());
+        assert_eq!(start.elapsed(), Duration::from_secs(5));
     }
 
     #[tokio::test(start_paused = true)]

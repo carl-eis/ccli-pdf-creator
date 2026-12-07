@@ -16,6 +16,7 @@
     "allow-session-state",
     "allow-search-songs",
     "allow-get-song",
+    "allow-get-chord-chart",
     "allow-resolve-song-number",
     "allow-default-service-date",
     "allow-preview-plan",

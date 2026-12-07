@@ -8,7 +8,7 @@ use tauri::{AppHandle, Manager, Runtime};
 use super::chart::ChartOptions;
 use super::{ApiError, Profile, SearchItem, SearchPage, SongDetails, parse_json, parse_pdf};
 use crate::bridge::{self, BridgeRequest, page_url};
-use crate::throttle::{CancelToken, Throttle};
+use crate::throttle::{CancelToken, Pace, Throttle};
 
 pub const SEARCH_PAGE_SIZE: u32 = 10;
 
@@ -89,17 +89,25 @@ fn check_ids(song_number: &str, slug: &str) -> Result<(), ApiError> {
 pub struct BridgeClient<R: Runtime> {
     app: AppHandle<R>,
     cancel: Option<CancelToken>,
+    pace: Pace,
 }
 
 impl<R: Runtime> BridgeClient<R> {
+    /// For interactive lookups, at the browsing pace.
     pub fn new(app: AppHandle<R>) -> Self {
-        Self { app, cancel: None }
+        Self {
+            app,
+            cancel: None,
+            pace: Pace::Browse,
+        }
     }
 
-    pub fn with_cancel(app: AppHandle<R>, cancel: CancelToken) -> Self {
+    /// For a download batch: cancellable, at the slower download pace.
+    pub fn for_batch(app: AppHandle<R>, cancel: CancelToken) -> Self {
         Self {
             app,
             cancel: Some(cancel),
+            pace: Pace::Download,
         }
     }
 
@@ -110,7 +118,7 @@ impl<R: Runtime> BridgeClient<R> {
     ) -> Result<T, ApiError> {
         let throttle = self.app.state::<Throttle>();
         let mut permit = throttle
-            .acquire(self.cancel.as_ref())
+            .acquire_paced(self.cancel.as_ref(), self.pace)
             .await
             .map_err(|_| ApiError::Cancelled)?;
         let result = bridge::request(&self.app, req)
@@ -124,6 +132,39 @@ impl<R: Runtime> BridgeClient<R> {
         }
         result
     }
+
+    /// `GetSongChordsHTML` (`02` §4): the on-screen chord chart, in `key`,
+    /// standard chords, one column. The HTML is untrusted; the UI reads it
+    /// as data and never inserts it into the page.
+    pub async fn chords_html(
+        &self,
+        song_number: &str,
+        slug: &str,
+        key: &str,
+    ) -> Result<String, ApiError> {
+        check_ids(song_number, slug)?;
+        let key = crate::keys::normalize(key)
+            .ok_or_else(|| ApiError::Unexpected(format!("unsupported key {key:?}")))?;
+        let mut req = BridgeRequest::get(
+            "/api/GetSongChordsHTML",
+            chord_sheet_page(song_number, slug),
+        )
+        .query("songNumber", song_number)
+        .query("key", key);
+        for (k, v) in chords_html_params() {
+            req = req.query(k, v);
+        }
+        self.send(req, |r| parse_json(&r)).await
+    }
+}
+
+/// `GetSongChordsHTML` parameters after `songNumber` and `key`, as captured.
+fn chords_html_params() -> [(&'static str, &'static str); 3] {
+    [
+        ("style", "Standard"),
+        ("columns", "1"),
+        ("enableFontCustomization", "1"),
+    ]
 }
 
 impl<R: Runtime> SongSelect for BridgeClient<R> {
@@ -197,6 +238,12 @@ mod tests {
             ["numPerPage", "search", "page", "expandToAllSongs", "cat"]
         );
         assert_eq!(f[2].1, "1");
+    }
+
+    #[test]
+    fn chords_html_params_match_capture() {
+        let names: Vec<_> = chords_html_params().iter().map(|(k, _)| *k).collect();
+        assert_eq!(names, ["style", "columns", "enableFontCustomization"]);
     }
 
     #[test]

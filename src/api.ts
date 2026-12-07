@@ -105,12 +105,17 @@ export function nearestFontSize(size: number): number {
   ).value;
 }
 
+/** The styles offered as a default. Nashville numbers are picked per song,
+ *  next to the keys (see `NASHVILLE`). */
 export const CHART_STYLES: { value: ChartStyle; label: string }[] = [
   { value: "Standard", label: "Standard chords" },
-  { value: "Number", label: "Nashville numbers" },
   { value: "DoReMiFixed", label: "Do Re Mi (fixed)" },
   { value: "DoReMiMovable", label: "Do Re Mi (movable)" },
 ];
+
+/** The "key" that downloads a Nashville number chart (`keys::NASHVILLE`).
+ *  It is also what the file name shows: `… (Numbers).pdf`. */
+export const NASHVILLE = "Numbers";
 
 export const FONT_FAMILIES: { value: FontFamily; label: string }[] = [
   { value: "sansSerif", label: "Sans serif" },
@@ -123,7 +128,10 @@ export interface SetlistRowDto {
   songNumber: string;
   slug: string;
   title: string;
+  /** Keys to download, plus `NASHVILLE` for a number chart. */
   keys: string[];
+  /** The song's original key: what a Nashville chart is requested in. */
+  defaultKey: string;
   options: ChartOptions | null;
 }
 
@@ -131,6 +139,8 @@ export interface OutputSpec {
   baseDir: string;
   date: string;
   setlistName: string | null;
+  /** Put `[<CCLI number>]` in file names, before the key. */
+  includeCcliNumber: boolean;
 }
 
 export type PendingReason = "needsMatch" | "noKey";
@@ -188,6 +198,9 @@ export const api = {
     invoke<SearchPage>("search_songs", { query, page }),
   getSong: (songNumber: string, slug: string) =>
     invoke<SongView>("get_song", { songNumber, slug }),
+  /** SongSelect's chord chart HTML. Untrusted: parse it with `chordChart`. */
+  getChordChart: (songNumber: string, slug: string, key: string) =>
+    invoke<string>("get_chord_chart", { songNumber, slug, key }),
   resolveSongNumber: (songNumber: string) =>
     invoke<SongView>("resolve_song_number", { songNumber }),
   defaultServiceDate: () => invoke<string>("default_service_date"),

@@ -10,7 +10,14 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import pkg from "../package.json";
 import App from "./App";
-import type { PlannedFile, ProgressEvent, SetlistRowDto, Summary } from "./api";
+import type {
+  OutputSpec,
+  PlannedFile,
+  ProgressEvent,
+  SetlistRowDto,
+  Summary,
+} from "./api";
+import { chordChartCache } from "./chordChart";
 import { searchCache } from "./searchCache";
 
 const song = {
@@ -42,7 +49,7 @@ let signedIn = true;
 let overrides: Record<string, (args: Record<string, unknown>) => unknown> = {};
 
 /** Mirrors the Rust preview closely enough for the UI. */
-function preview(rows: SetlistRowDto[]) {
+function preview(rows: SetlistRowDto[], output: OutputSpec) {
   const files: PlannedFile[] = [];
   rows.forEach((r, row) => {
     const n = String(row + 1).padStart(2, "0");
@@ -67,7 +74,7 @@ function preview(rows: SetlistRowDto[]) {
           ...base,
           index: files.length,
           key,
-          fileName: `${r.keys.length > 1 ? `${n}.${k + 1}` : n} - ${r.title} (${key}).pdf`,
+          fileName: `${r.keys.length > 1 ? `${n}.${k + 1}` : n} - ${r.title}${output.includeCcliNumber ? ` - [${r.songNumber}]` : ""} (${key}).pdf`,
           pending: null,
         }),
       );
@@ -81,6 +88,7 @@ beforeEach(() => {
   signedIn = true;
   overrides = {};
   searchCache.clear();
+  chordChartCache.clear();
   mockIPC(
     (cmd, args) => {
       calls.push({ cmd, args });
@@ -129,7 +137,10 @@ beforeEach(() => {
             ? [folder, true]
             : [null, false];
         case "preview_plan":
-          return preview((args as { rows: SetlistRowDto[] }).rows);
+          return preview(
+            (args as { rows: SetlistRowDto[] }).rows,
+            (args as { output: OutputSpec }).output,
+          );
         default:
           return null;
       }
@@ -200,6 +211,51 @@ describe("App", () => {
     expect(
       screen.getByRole("button", { name: /Song 01: No One/ }),
     ).toHaveTextContent("D · E");
+  });
+
+  it("offers a Nashville chart next to the keys", async () => {
+    await signedInApp();
+    addSong("7188354");
+    const chip = await screen.findByRole("button", {
+      name: "Nashville Chart",
+      pressed: false,
+    });
+    fireEvent.click(chip);
+    expect(
+      screen.getByRole("button", { name: "Nashville Chart", pressed: true }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Song 01: No One/ }),
+    ).toHaveTextContent("D · Numbers");
+  });
+
+  it("shows chords on request, fetching the chart once", async () => {
+    overrides.get_chord_chart = () =>
+      `<pre class="cproSongBody"><span class="cproSongSection"><span class="cproComment">Verse 1</span>` +
+      `<span class="cproSongLine"><span class="chordWrapper"><code class="chord">Gsus4</code>` +
+      `<span class="chordLyrics">Morning </span></span>light</span></span></pre>`;
+    await signedInApp();
+    addSong("7188354");
+    const section = await screen.findByRole("region", { name: "Lyrics" });
+    const toggle = within(section).getByRole("checkbox", {
+      name: "Show chords",
+    });
+    fireEvent.click(toggle);
+    expect(await within(section).findByText("Gsus4")).toBeInTheDocument();
+    expect(
+      within(section).getByText("Chords in D, the original key."),
+    ).toBeVisible();
+    expect(calls.find((c) => c.cmd === "get_chord_chart")?.args).toMatchObject({
+      songNumber: "7188354",
+      slug: "no-one",
+      key: "D",
+    });
+
+    fireEvent.click(toggle);
+    expect(within(section).queryByText("Gsus4")).toBeNull();
+    fireEvent.click(toggle);
+    expect(await within(section).findByText("Gsus4")).toBeInTheDocument();
+    expect(calls.filter((c) => c.cmd === "get_chord_chart")).toHaveLength(1);
   });
 
   it("shows the song's lyrics under the keys", async () => {
@@ -288,6 +344,33 @@ describe("App", () => {
     expect(
       await screen.findByText("01 - … (needs a match)"),
     ).toBeInTheDocument();
+  });
+
+  it("puts the CCLI number in file names unless unticked", async () => {
+    await resolvedSetlist();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Output & chart defaults/ }),
+    );
+    const files = await screen.findByRole("region", { name: "Files" });
+    expect(
+      await within(files).findByText("01 - No One - [7188354] (D).pdf"),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Include the CCLI number/ }),
+    );
+    expect(
+      await within(files).findByText("01 - No One (D).pdf"),
+    ).toBeInTheDocument();
+    expect(
+      calls.filter((c) => c.cmd === "preview_plan").slice(-1)[0]?.args,
+    ).toMatchObject({ output: { includeCcliNumber: false } });
+    expect(
+      calls.find(
+        (c) =>
+          c.cmd === "plugin:store|set" &&
+          (c.args as { key: string }).key === "includeCcliNumber",
+      )?.args,
+    ).toMatchObject({ value: false });
   });
 });
 

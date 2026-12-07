@@ -12,6 +12,8 @@ export type Theme = "light" | "dark";
 export interface Settings {
   outputFolder: string;
   chartDefaults: ChartOptions;
+  /** Put `[<CCLI number>]` in file names, before the key. */
+  includeCcliNumber: boolean;
   /** Null: follow the system. */
   theme: Theme | null;
 }
@@ -19,6 +21,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   outputFolder: "",
   chartDefaults: DEFAULT_CHART_OPTIONS,
+  includeCcliNumber: true,
   theme: null,
 };
 
@@ -40,7 +43,8 @@ export function sanitizeSettings(
   return {
     outputFolder: folder,
     chartDefaults: {
-      style: ["Standard", "Number", "DoReMiFixed", "DoReMiMovable"].includes(
+      // "Number" used to be a default; it is now picked per song.
+      style: ["Standard", "DoReMiFixed", "DoReMiMovable"].includes(
         c.style as string,
       )
         ? (c.style as ChartOptions["style"])
@@ -57,6 +61,7 @@ export function sanitizeSettings(
           ? nearestFontSize(c.fontSize)
           : d.fontSize,
     },
+    includeCcliNumber: raw.includeCcliNumber !== false,
     theme: raw.theme === "light" || raw.theme === "dark" ? raw.theme : null,
   };
 }
@@ -67,6 +72,7 @@ export async function loadSettings(): Promise<Settings> {
     return sanitizeSettings({
       outputFolder: await s.get("outputFolder"),
       chartDefaults: await s.get("chartDefaults"),
+      includeCcliNumber: await s.get("includeCcliNumber"),
       theme: await s.get("theme"),
     });
   } catch {

@@ -129,6 +129,20 @@ pub async fn get_song<R: Runtime>(
     Ok(SongView::new(d, &song_number, &slug))
 }
 
+/// The song's chord chart as SongSelect's HTML, for the lyrics pane's
+/// "Show chords". One throttled request; the UI caches the result.
+#[tauri::command]
+pub async fn get_chord_chart<R: Runtime>(
+    app: AppHandle<R>,
+    song_number: String,
+    slug: String,
+    key: String,
+) -> Result<String, ApiError> {
+    BridgeClient::new(app)
+        .chords_html(&song_number, &slug, &key)
+        .await
+}
+
 /// Resolve a CCLI number: search for it (for the slug), then get details.
 #[tauri::command]
 pub async fn resolve_song_number<R: Runtime>(
@@ -215,7 +229,7 @@ pub async fn download_setlist<R: Runtime>(
         t
     };
     *last.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(plan.dir.clone());
-    let client = BridgeClient::with_cancel(app, token.clone());
+    let client = BridgeClient::for_batch(app, token.clone());
     let summary = batch::run(&client, &plan, &token, |e| {
         let _ = on_event.send(e);
     })
@@ -265,6 +279,7 @@ fn dev_sample<R: Runtime>(app: &AppHandle<R>) -> Result<(Vec<SetlistRow>, Output
         slug: slug.into(),
         title: title.into(),
         keys: keys.iter().map(|k| (*k).to_owned()).collect(),
+        default_key: String::new(),
         options: None,
     };
     let rows = vec![
@@ -281,6 +296,7 @@ fn dev_sample<R: Runtime>(app: &AppHandle<R>) -> Result<(Vec<SetlistRow>, Output
         base_dir: base.display().to_string(),
         date: default_service_date(),
         setlist_name: Some("Dev sample".into()),
+        include_ccli_number: true,
     };
     Ok((rows, output))
 }
@@ -319,8 +335,9 @@ pub fn dev_sample_selftest<R: Runtime>(app: AppHandle<R>) {
             let (rows, output) = dev_sample(&app)?;
             let plan = batch::build_plan(&rows, &output, &ChartOptions::default())
                 .map_err(|e| e.to_string())?;
-            let client = BridgeClient::new(app.clone());
-            let summary = batch::run(&client, &plan, &CancelToken::default(), |e| {
+            let token = CancelToken::default();
+            let client = BridgeClient::for_batch(app.clone(), token.clone());
+            let summary = batch::run(&client, &plan, &token, |e| {
                 eprintln!(
                     "[dev-sample] {}",
                     serde_json::to_string(&e).unwrap_or_default()

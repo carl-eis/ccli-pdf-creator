@@ -17,6 +17,7 @@ import { SettingsPane } from "./components/SettingsPane";
 import { SignInGate } from "./components/SignInGate";
 import { RowProblem, SongDetail } from "./components/SongDetail";
 import { SongPicker } from "./components/SongPicker";
+import { chordChartCache } from "./chordChart";
 import { searchCache } from "./searchCache";
 import { rowRunLabel, type RunState } from "./run";
 import {
@@ -42,6 +43,7 @@ function App() {
   const [folder, setFolder] = useState("");
   const [date, setDate] = useState("");
   const [setlistName, setSetlistName] = useState("");
+  const [includeCcliNumber, setIncludeCcliNumber] = useState(true);
   const [fetchedPreview, setPreview] = useState<PlanPreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   // Bumped after a run so the preview re-checks which files now exist.
@@ -52,6 +54,7 @@ function App() {
     void loadSettings().then((s) => {
       setFolder(s.outputFolder);
       setDefaults(s.chartDefaults);
+      setIncludeCcliNumber(s.includeCcliNumber);
       restoreTheme(s.theme);
     });
     void api
@@ -144,6 +147,11 @@ function App() {
     void saveSetting("chartDefaults", o);
   }
 
+  function changeIncludeCcliNumber(on: boolean) {
+    setIncludeCcliNumber(on);
+    void saveSetting("includeCcliNumber", on);
+  }
+
   function changeFolder(f: string) {
     setFolder(f);
     void saveSetting("outputFolder", f);
@@ -158,7 +166,12 @@ function App() {
       api
         .previewPlan(
           rows.map((r) => toDto(r, DEFAULT_CHART_OPTIONS)),
-          { baseDir: folder, date, setlistName: setlistName.trim() || null },
+          {
+            baseDir: folder,
+            date,
+            setlistName: setlistName.trim() || null,
+            includeCcliNumber,
+          },
         )
         .then((p) => {
           if (!stale) {
@@ -177,7 +190,7 @@ function App() {
       stale = true;
       clearTimeout(t);
     };
-  }, [rows, folder, date, setlistName, previewTick]);
+  }, [rows, folder, date, setlistName, includeCcliNumber, previewTick]);
 
   const preview = folder && date ? fetchedPreview : null;
   const previewProblem = !folder
@@ -215,6 +228,7 @@ function App() {
         baseDir: folder,
         date,
         setlistName: setlistName.trim() || null,
+        includeCcliNumber,
       },
       defaults,
     });
@@ -295,6 +309,7 @@ function App() {
           }
           onRematch={() => dispatch({ type: "unresolve", id: sel.id })}
           onRemove={() => remove(sel.id)}
+          onError={handleError}
         />
       ) : status === "needsMatch" ? (
         <SongPicker
@@ -329,6 +344,8 @@ function App() {
           onFolder={changeFolder}
           onDate={setDate}
           onSetlistName={setSetlistName}
+          includeCcliNumber={includeCcliNumber}
+          onIncludeCcliNumber={changeIncludeCcliNumber}
           preview={preview}
           previewProblem={previewProblem}
         />
@@ -344,6 +361,7 @@ function App() {
         onLogin={() => void session.login()}
         onLogout={() => {
           searchCache.clear();
+          chordChartCache.clear();
           void session.logout();
         }}
         theme={theme}

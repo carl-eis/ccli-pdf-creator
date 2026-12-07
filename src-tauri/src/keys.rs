@@ -13,6 +13,37 @@ pub const MINOR: [&str; 14] = [
 /// The site's fallback when a song has no default key.
 pub const FALLBACK: &str = "A";
 
+/// The setlist "key" that asks for a Nashville number chart. Numbers don't
+/// depend on the key, so the chart is requested in the song's original key.
+/// Also the file-name label: `… (Numbers).pdf`.
+pub const NASHVILLE: &str = "Numbers";
+
+/// One chart to download for a song: a key, or the Nashville number chart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choice {
+    Key(&'static str),
+    Nashville,
+}
+
+impl Choice {
+    /// Parse what the UI sent: a key in any spelling, or [`NASHVILLE`].
+    pub fn parse(input: &str) -> Option<Self> {
+        if input.trim().eq_ignore_ascii_case(NASHVILLE) {
+            Some(Self::Nashville)
+        } else {
+            normalize(input).map(Self::Key)
+        }
+    }
+
+    /// What the file name shows: `E`, or `Numbers`.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Key(k) => k,
+            Self::Nashville => NASHVILLE,
+        }
+    }
+}
+
 pub fn is_minor(key: &str) -> bool {
     key.ends_with('m')
 }
@@ -104,6 +135,16 @@ mod tests {
         assert_eq!(keys_for(Some("Em")), &MINOR);
         assert_eq!(keys_for(Some("E")), &MAJOR);
         assert_eq!(keys_for(None), &MAJOR);
+    }
+
+    #[test]
+    fn parses_choices() {
+        assert_eq!(Choice::parse("e"), Some(Choice::Key("E")));
+        assert_eq!(Choice::parse("Numbers"), Some(Choice::Nashville));
+        assert_eq!(Choice::parse(" numbers "), Some(Choice::Nashville));
+        assert_eq!(Choice::parse("A#"), None);
+        assert_eq!(Choice::Nashville.label(), "Numbers");
+        assert_eq!(Choice::Key("Bb").label(), "Bb");
     }
 
     #[test]

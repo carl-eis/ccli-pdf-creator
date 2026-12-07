@@ -12,6 +12,7 @@ export interface Row {
   /** What the user typed: a song name or a CCLI number. */
   input: string;
   song: SongView | null;
+  /** Keys to download, plus `NASHVILLE` for a number chart. */
   keys: string[];
   /** Per-song override of the default columns and text size. */
   options: RowOptions | null;
@@ -99,6 +100,7 @@ export function toDto(row: Row, defaults: ChartOptions): SetlistRowDto {
     slug: row.song?.slug ?? "",
     title: row.song?.title ?? row.input,
     keys: row.keys,
+    defaultKey: row.song?.defaultKey ?? "",
     options: row.options ? effectiveOptions(row, defaults) : null,
   };
 }
